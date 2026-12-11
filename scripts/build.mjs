@@ -1,7 +1,7 @@
 // Builds dist/CircuitTrack.html: one self-contained file (app + styles + Chart.js + ExcelJS)
 // that can be opened directly from disk, emailed to yourself, or hosted anywhere.
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 
 const root = new URL('..', import.meta.url).pathname;
 const read = p => readFileSync(root + p, 'utf8');
@@ -17,4 +17,7 @@ page = page.replace('</body>', () => `<script>\n${safe(out.outputFiles[0].text)}
 mkdirSync(root + 'dist', { recursive: true });
 writeFileSync(root + 'dist/CircuitTrack.html', page);
 writeFileSync(root + 'dist/index.html', page); // served by Vercel
+// Home-screen install + offline support files for the hosted version.
+for (const f of ['sw.js', 'manifest.webmanifest']) cpSync(root + f, root + 'dist/' + f);
+cpSync(root + 'icons', root + 'dist/icons', { recursive: true });
 console.log(`dist/CircuitTrack.html  ${(page.length / 1024).toFixed(0)} KB`);

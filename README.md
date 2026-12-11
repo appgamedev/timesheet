@@ -17,6 +17,15 @@ npm run build    # rebuilds dist/CircuitTrack.html
 
 Opening `index.html` straight from disk won't work, because browsers block ES modules on `file://`. Use `npm start` or the built file.
 
+## On your phone
+
+Open https://circuittrack.vercel.app and add it to your home screen. It then opens full-screen like an app and still loads with no signal:
+
+- **iPhone (Safari):** Share → Add to Home Screen
+- **Android (Chrome):** ⋮ menu → Add to Home screen / Install app
+
+On phones there's a bottom tab bar (Home, Log, Timer, Timesheet, More), tables turn into cards, and dialogs slide up from the bottom. Data stays on each device, so your phone and computer each keep their own copy.
+
 ## Features
 
 - **Dashboard:** today's hours against 8, remaining hours, circuits worked, the active circuit, the week against 40, tracker hours, images per hour, project counts, plus six charts.

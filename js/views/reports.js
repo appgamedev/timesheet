@@ -44,9 +44,9 @@ export default function reportsView(el, ctx) {
     <section class="card">
       <div class="card-head"><h2>${spec.title}</h2><span class="muted">${spec.subtitle}</span></div>
       ${spec.note ? html`<p class="small muted">${spec.note}</p>` : ''}
-      <div class="table-wrap"><table class="table"><thead><tr>${spec.columns.map(c => html`<th class="${isNum(c) ? 'num' : ''}">${c.header}</th>`)}</tr></thead><tbody>
-        ${spec.rows.length ? spec.rows.map(r => html`<tr class="${r.__bold ? 'total' : ''}">${spec.columns.map(c => html`<td class="${isNum(c) ? 'num' : ''} ${c.type === 'text' ? 'mono' : ''}">${show(r[c.key], c)}</td>`)}</tr>`) : html`<tr><td class="empty" colspan="${spec.columns.length}">No data for these filters.</td></tr>`}
-        ${spec.totals && spec.rows.length ? html`<tr class="total">${spec.columns.map(c => html`<td class="${isNum(c) ? 'num' : ''}">${show(spec.totals[c.key], c)}</td>`)}</tr>` : ''}
+      <div class="table-wrap"><table class="table stack"><thead><tr>${spec.columns.map(c => html`<th class="${isNum(c) ? 'num' : ''}">${c.header}</th>`)}</tr></thead><tbody>
+        ${spec.rows.length ? spec.rows.map(r => html`<tr class="${r.__bold ? 'total' : ''}">${spec.columns.map((c, i) => html`<td class="${isNum(c) ? 'num' : ''} ${c.type === 'text' ? 'mono' : ''} ${i === 0 ? 'cell-title' : ''}" data-label="${c.header}">${show(r[c.key], c)}</td>`)}</tr>`) : html`<tr><td class="empty" colspan="${spec.columns.length}">No data for these filters.</td></tr>`}
+        ${spec.totals && spec.rows.length ? html`<tr class="total">${spec.columns.map((c, i) => html`<td class="${isNum(c) ? 'num' : ''} ${i === 0 ? 'cell-title' : ''}" data-label="${c.header}">${show(spec.totals[c.key], c)}</td>`)}</tr>` : ''}
       </tbody></table></div>
     </section>`);
     el.querySelector('#r-type').onchange = e => { f.type = e.target.value; draw(); };

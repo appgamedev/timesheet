@@ -30,6 +30,11 @@ const ROUTES = [
   { path: 'settings', title: 'Settings & Backup', navTitle: 'Settings', icon: 'gear', view: settings },
 ];
 
+// Bottom tab bar on phones: the four most-used pages plus "More" (opens the full menu).
+const TABS = ['dashboard', 'log', 'timer', 'timesheet'];
+ROUTES.find(r => r.path === 'dashboard').tab = 'Home';
+ROUTES.find(r => r.path === 'log').tab = 'Log';
+
 const ctx = { store: null, params: {}, nav, refresh: () => route() };
 let current = null;
 let cleanup = null;
@@ -55,6 +60,11 @@ function route() {
   ctx.params = params;
   document.getElementById('page-title').textContent = r.title;
   document.title = `${r.title} · CircuitTrack`;
+  document.querySelectorAll('.tab').forEach(a => {
+    const on = a.dataset.path === r.path || (a.dataset.path === 'more' && !TABS.includes(r.path));
+    a.classList.toggle('active', on);
+    if (on && a.dataset.path !== 'more') a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   document.querySelectorAll('.nav-link').forEach(a => {
     const on = a.dataset.path === r.path;
     a.classList.toggle('active', on);
@@ -77,6 +87,8 @@ function route() {
 function buildNav() {
   const navEl = document.getElementById('nav');
   setHTML(navEl, html`${ROUTES.map(r => html`${r.section ? html`<div class="nav-section">${r.section}</div>` : ''}<a class="nav-link" href="#/${r.path}" data-path="${r.path}">${icon(r.icon)}<span>${r.navTitle || r.title}</span>${r.key ? html`<span class="kbd" title="Keyboard shortcut">${r.key.toUpperCase()}</span>` : ''}</a>`)}`);
+  setHTML(document.getElementById('tabbar'), html`${TABS.map(p => { const r = ROUTES.find(x => x.path === p); return html`<a class="tab" href="#/${p}" data-path="${p}">${icon(r.icon)}<span>${r.tab || r.navTitle || r.title}</span></a>`; })}<button class="tab" data-path="more" id="more-btn" aria-controls="sidebar" aria-expanded="false">${icon('menu')}<span>More</span></button>`);
+  document.getElementById('more-btn').addEventListener('click', () => document.getElementById('menu-btn').click());
   document.getElementById('menu-btn').innerHTML = String(icon('menu'));
   document.getElementById('quick-log').innerHTML = String(html`${icon('plus')}<span class="label">Log time</span>`);
   document.getElementById('menu-btn').addEventListener('click', () => {
@@ -197,6 +209,10 @@ async function boot() {
   document.addEventListener('keydown', onKey);
   if (!window.Chart) console.warn('Chart.js not loaded – charts disabled');
   route();
+  // Offline support when hosted (e.g. Vercel). Skipped for file:// and localhost.
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker not registered', err));
+  }
   window.CircuitTrack = { store }; // handy for debugging in the console
 }
 

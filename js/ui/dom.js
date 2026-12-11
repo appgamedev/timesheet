@@ -168,7 +168,7 @@ export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsh
 export function dataTable(el, { columns, rows, search = true, searchText = r => '', empty = 'No records yet.', initialSort, pageSize = 0, toolbar = '', rowAttrs = () => '' }) {
   let sortKey = initialSort?.key ?? null; let sortDir = initialSort?.dir ?? 'asc';
   let q = ''; let data = rows;
-  el.innerHTML = String(html`<div class="table-tools">${search ? html`<label class="search">${icon('search')}<input type="search" placeholder="Search…" aria-label="Search table"></label>` : ''}<div class="table-toolbar">${toolbar}</div></div><div class="table-wrap"><table class="table"><thead><tr>${columns.map(c => html`<th scope="col" class="${c.align === 'right' ? 'num' : ''} ${c.cls || ''}">${c.sort ? html`<button class="th-sort" data-sort="${c.key}">${c.label}<span class="sort-ind"></span></button>` : c.label}</th>`)}</tr></thead><tbody></tbody></table></div><div class="table-foot"></div>`);
+  el.innerHTML = String(html`<div class="table-tools">${search ? html`<label class="search">${icon('search')}<input type="search" placeholder="Search…" aria-label="Search table"></label>` : ''}<div class="table-toolbar">${toolbar}</div></div><div class="table-wrap"><table class="table stack"><thead><tr>${columns.map(c => html`<th scope="col" class="${c.align === 'right' ? 'num' : ''} ${c.cls || ''} ${c.hideMobile ? 'hide-m' : ''}">${c.sort ? html`<button class="th-sort" data-sort="${c.key}">${c.label}<span class="sort-ind"></span></button>` : c.label}</th>`)}</tr></thead><tbody></tbody></table></div><div class="table-foot"></div>`);
   const tbody = el.querySelector('tbody');
   const draw = () => {
     let list = data;
@@ -184,7 +184,7 @@ export function dataTable(el, { columns, rows, search = true, searchText = r => 
       });
     }
     tbody.innerHTML = list.length
-      ? list.map(r => `<tr ${rowAttrs(r)}>${columns.map(c => `<td class="${c.align === 'right' ? 'num' : ''} ${c.cls || ''}" data-label="${esc(typeof c.label === 'string' ? c.label : '')}">${render(c.render(r))}</td>`).join('')}</tr>`).join('')
+      ? list.map(r => `<tr ${rowAttrs(r)}>${columns.map(c => `<td class="${c.align === 'right' ? 'num' : ''} ${c.cls || ''} ${c.hideMobile ? 'hide-m' : ''} ${c.title ? 'cell-title' : ''}" data-label="${esc(typeof c.label === 'string' ? c.label : '')}">${render(c.render(r))}</td>`).join('')}</tr>`).join('')
       : `<tr><td colspan="${columns.length}" class="empty">${esc(empty)}</td></tr>`;
     el.querySelectorAll('[data-sort]').forEach(b => {
       const on = b.dataset.sort === sortKey;

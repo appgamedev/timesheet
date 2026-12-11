@@ -65,19 +65,25 @@ export function totalsMessage(store, date) {
 /**
  * Entry form markup. `e` may be a partial entry (defaults).
  */
-export function entryFormHTML(state, e = {}) {
+export function entryFormHTML(state, e = {}, { afterHours = '' } = {}) {
   const c = e.circuitId ? circuitById(state, e.circuitId) : null;
   const isTimer = e.source === 'timer';
+  const hasDetails = e.trackerCH != null || (e.trackerStatus && !['missing', 'recorded'].includes(e.trackerStatus)) || e.notes || e.projectStatus;
   return html`<form class="entry-form" novalidate>
     <div class="form-grid">
-      <label class="field">Date<input type="date" name="date" value="${e.date || todayISO()}" required></label>
-      <label class="field">Workweek ending<input type="text" name="we" value="${e.date ? fmtDate(weekEnding(e.date, state.settings.weekEndDow)) : ''}" readonly tabindex="-1" aria-readonly="true"></label>
+      <label class="field pair">Date<input type="date" name="date" value="${e.date || todayISO()}" required></label>
+      <label class="field pair">Week ending<input type="text" name="we" value="${e.date ? fmtDate(weekEnding(e.date, state.settings.weekEndDow)) : ''}" readonly tabindex="-1" aria-readonly="true"></label>
       <label class="field span-2">Circuit
         <select name="circuitId" required>${options(circuitOptions(state, e.circuitId), e.circuitId, { placeholder: 'Select a circuit…' })}<option value="__new">+ New circuit…</option></select>
         <span class="hint circuit-info">${c ? circuitInfo(c) : ''}</span>
       </label>
-      <label class="field">Hours worked<input class="big" name="hours" inputmode="decimal" placeholder="0.00" value="${e.hoursCH != null ? fmtH(e.hoursCH) : ''}" autocomplete="off" required>
+      <label class="field span-2">Hours worked<input class="big" name="hours" inputmode="decimal" enterkeyhint="done" placeholder="0.00" value="${e.hoursCH != null ? fmtH(e.hoursCH) : ''}" autocomplete="off" required>
         <span class="hint">${isTimer ? 'From timer – edits are kept as an adjustment' : 'Decimal hours (1.59) or h:mm (1:35)'}</span></label>
+      ${afterHours ? html`<div class="span-all">${afterHours}</div>` : ''}
+    </div>
+    <details class="more-details" ${hasDetails ? raw('open data-keep-open') : ''}>
+      <summary>Tracker hours, status &amp; notes</summary>
+    <div class="form-grid">
       <label class="field">Daily tracker hours<input name="tracker" inputmode="decimal" placeholder="Leave blank if unknown" value="${e.trackerCH != null ? fmtH(e.trackerCH) : ''}" autocomplete="off">
         <span class="hint">This day only. Circuit totals go on the circuit.</span></label>
       <label class="field">If no tracker value
@@ -86,6 +92,7 @@ export function entryFormHTML(state, e = {}) {
       <label class="field">Circuit status<select name="projectStatus">${options(CIRCUIT_STATUSES, e.projectStatus || '', { placeholder: 'No change' })}</select></label>
       <label class="field span-all">Notes<textarea name="notes" rows="2">${e.notes || ''}</textarea></label>
     </div>
+    </details>
   </form>`;
 }
 
@@ -97,6 +104,9 @@ function circuitInfo(c) {
 export function wireEntryForm(form, store, onCircuitCreated) {
   const sel = form.elements.circuitId;
   const info = form.querySelector('.circuit-info');
+  // Extra fields start open on wide screens, folded on phones (unless they hold values).
+  const det = form.querySelector('.more-details');
+  if (det && !det.hasAttribute('data-keep-open') && matchMedia('(min-width: 861px)').matches) det.open = true;
   const dateEl = form.elements.date; const weEl = form.elements.we;
   const updWE = () => { weEl.value = dateEl.value ? fmtDate(weekEnding(dateEl.value, store.state.settings.weekEndDow)) : ''; };
   dateEl.addEventListener('change', updWE); dateEl.addEventListener('input', updWE);

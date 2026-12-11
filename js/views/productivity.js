@@ -75,13 +75,13 @@ export default function productivityView(el, ctx) {
       searchText: r => `${circuitById(s, r.circuitId)?.name || ''} ${r.platform} ${r.notes}`,
       empty: 'No productivity records yet.',
       columns: [
-        { key: 'date', label: 'Date', sort: r => r.date, render: r => fmtUS(r.date) },
+        { key: 'date', title: true, label: 'Date', sort: r => r.date, render: r => fmtUS(r.date) },
         { key: 'circuit', label: 'Circuit', sort: r => circuitById(s, r.circuitId)?.name, render: r => html`${r.circuitId ? circuitLabel(circuitById(s, r.circuitId)) : '—'}${sampleBadge(r)}` },
         { key: 'platform', label: 'Platform', sort: r => r.platform, render: r => r.platform },
         { key: 'images', label: 'Images', align: 'right', sort: r => r.images, render: r => r.images.toLocaleString() },
         { key: 'review', label: 'Review h', align: 'right', sort: r => r.reviewCH, render: r => fmtH(r.reviewCH) },
         { key: 'iph', label: 'Img/h', align: 'right', sort: r => imagesPerHour(r.images, r.reviewCH), render: r => imagesPerHour(r.images, r.reviewCH)?.toFixed(1) ?? '—' },
-        { key: 'notes', label: 'Notes', render: r => r.notes },
+        { key: 'notes', hideMobile: true, label: 'Notes', render: r => r.notes },
         { key: 'a', label: '', cls: 'actions', render: r => html`<button class="icon-btn" data-action="edit" data-id="${r.id}" aria-label="Edit record">${icon('edit')}</button><button class="icon-btn danger" data-action="del" data-id="${r.id}" aria-label="Delete record">${icon('trash')}</button>` },
       ],
     });

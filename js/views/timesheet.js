@@ -25,17 +25,19 @@ export default function timesheetView(el, ctx) {
           <select id="week-select" aria-label="Select workweek">${options(weeks.map(x => ({ value: x, label: `${fmtWeek(x)}${x === weekEnding(today, endDow()) ? ' (this week)' : ''}` })), we)}</select>
           <button class="btn" data-action="next" aria-label="Next week">${icon('chevR')}</button>
           <button class="btn btn-subtle" data-action="thisWeek">This week</button>
-          <span style="flex:1"></span>
+          <span style="flex:1" class="hide-m"></span>
+          <div class="btn-group export-row">
           <button class="btn" data-action="summary">${icon('report')} Weekly summary</button>
           <button class="btn" data-action="xlsx">${icon('download')} Excel</button>
           <button class="btn" data-action="csv">${icon('download')} CSV</button>
           <button class="btn" data-action="print">${icon('print')} Print</button>
+          </div>
         </div>
       </div>
 
       <div class="print-only"><h2>Weekly Timesheet – Week ending ${fmtDate(we, { long: true })}</h2><p>${fmtWeek(we)} · Total ${fmtH(w.totalCH)} hours</p></div>
 
-      <div class="grid grid-4 no-print" style="margin-bottom:16px">
+      <div class="grid grid-4 stat-grid no-print" style="margin-bottom:16px">
         <div class="card"><div class="stat-label">Weekly total</div><div class="stat-value">${fmtH(w.totalCH)}<small> h</small></div><div class="stat-sub">Standard ${fmtH(set.standardWeekCH)} h</div></div>
         <div class="card"><div class="stat-label">${w.overCH ? 'Over standard' : 'Remaining to standard'}</div><div class="stat-value">${fmtH(w.overCH || w.remainingCH)}<small> h</small></div><div class="stat-sub">${w.circuitIds.length} circuit${w.circuitIds.length === 1 ? '' : 's'} · ${w.entries.length} entr${w.entries.length === 1 ? 'y' : 'ies'}</div></div>
         <div class="card"><div class="stat-label">Tracker hours (daily values)</div><div class="stat-value">${fmtH(w.tracker.ch)}<small> h</small></div><div class="stat-sub">${w.tracker.recorded} recorded · ${w.tracker.pending} pending · ${w.tracker.unavailable} none · ${w.tracker.missing} blank</div></div>
@@ -45,8 +47,8 @@ export default function timesheetView(el, ctx) {
       ${issues.length ? html`<div class="banner warn no-print">${icon('warn')}<div><b>Review before submitting to Fieldglass</b> – hours are never changed automatically.<ul style="margin:6px 0 0;padding-left:18px">${issues.map(i => html`<li>${i}</li>`)}</ul></div></div>` : ''}
 
       <section class="card">
-        <div class="table-wrap"><table class="table ts-table">
-          <thead><tr><th>Date</th><th>WE</th><th>Project</th><th>Circuit</th><th>Circuit #</th><th>DOP</th><th class="num">Hours</th><th class="num">Tracker</th><th class="num">Daily total</th><th class="no-print"></th></tr></thead>
+        <div class="table-wrap"><table class="table ts-table stack">
+          <thead><tr><th class="hide-m">Date</th><th class="hide-m">WE</th><th class="hide-m">Project</th><th>Circuit</th><th>Circuit #</th><th>DOP</th><th class="num">Hours</th><th class="num">Tracker</th><th class="num">Daily total</th><th class="no-print"></th></tr></thead>
           <tbody>
           ${w.days.map(d => {
             const st = d.status; const dayCls = st === 'none' ? '' : st;
@@ -56,17 +58,17 @@ export default function timesheetView(el, ctx) {
               const c = circuitById(s, e.circuitId);
               const flagged = (e.flags && e.flags.length) || (e.importRaw?.we && false);
               return html`<tr>
-                <td>${fmtUS(e.date)}</td><td>${fmtUS(we)}</td><td>${c?.project || ''}</td>
-                <td>${c?.name || '(deleted)'}${sampleBadge(e)}${e.source === 'timer' ? html` <span class="badge blue">Timer</span>` : ''}${flagged ? html` <span class="row-flag" title="${e.flags.join('\n')}">${icon('warn')}</span>` : ''}</td>
-                <td class="mono">${c?.number || ''}</td><td class="mono">${c?.dop || ''}</td>
-                <td class="num"><input class="inline-hours" data-field="hours" data-id="${e.id}" data-key="h_${e.id}" value="${fmtH(e.hoursCH)}" inputmode="decimal" aria-label="Hours for ${c?.name} on ${fmtDate(e.date)}"></td>
-                <td class="num"><input class="inline-hours" data-field="tracker" data-id="${e.id}" data-key="t_${e.id}" value="${e.trackerCH != null ? fmtH(e.trackerCH) : ''}" placeholder="${e.trackerStatus === 'pending' ? 'pending' : e.trackerStatus === 'unavailable' ? 'none' : '—'}" inputmode="decimal" aria-label="Tracker hours for ${c?.name} on ${fmtDate(e.date)}"></td>
-                <td></td>
+                <td class="hide-m">${fmtUS(e.date)}</td><td class="hide-m">${fmtUS(we)}</td><td class="hide-m">${c?.project || ''}</td>
+                <td class="cell-title" data-label="Circuit">${c?.name || '(deleted)'}${sampleBadge(e)}${e.source === 'timer' ? html` <span class="badge blue">Timer</span>` : ''}${flagged ? html` <span class="row-flag" title="${e.flags.join('\n')}">${icon('warn')}</span>` : ''}</td>
+                <td class="mono" data-label="Circuit #">${c?.number || '—'}</td><td class="mono" data-label="DOP">${c?.dop || '—'}</td>
+                <td class="num" data-label="Hours"><input class="inline-hours" data-field="hours" data-id="${e.id}" data-key="h_${e.id}" value="${fmtH(e.hoursCH)}" inputmode="decimal" aria-label="Hours for ${c?.name} on ${fmtDate(e.date)}"></td>
+                <td class="num" data-label="Tracker"><input class="inline-hours" data-field="tracker" data-id="${e.id}" data-key="t_${e.id}" value="${e.trackerCH != null ? fmtH(e.trackerCH) : ''}" placeholder="${e.trackerStatus === 'pending' ? 'pending' : e.trackerStatus === 'unavailable' ? 'none' : '—'}" inputmode="decimal" aria-label="Tracker hours for ${c?.name} on ${fmtDate(e.date)}"></td>
+                <td class="hide-m"></td>
                 <td class="actions no-print"><button class="icon-btn" data-action="edit" data-id="${e.id}" aria-label="Edit entry">${icon('edit')}</button><button class="icon-btn danger" data-action="del" data-id="${e.id}" aria-label="Delete entry">${icon('trash')}</button></td></tr>`;
             });
             return html`${head}${rows}`;
           })}
-          <tr class="total"><td colspan="6">Weekly total · ${fmtWeek(we)}</td><td class="num">${fmtH(w.totalCH)}</td><td class="num">${fmtH(w.tracker.ch)}${w.tracker.complete || !w.tracker.total ? '' : '*'}</td><td class="num">${fmtH(w.totalCH)}</td><td class="no-print"></td></tr>
+          <tr class="total"><td colspan="6" class="cell-title">Weekly total · ${fmtWeek(we)}</td><td class="num" data-label="Hours">${fmtH(w.totalCH)}</td><td class="num" data-label="Tracker">${fmtH(w.tracker.ch)}${w.tracker.complete || !w.tracker.total ? '' : '*'}</td><td class="num hide-m">${fmtH(w.totalCH)}</td><td class="no-print hide-m"></td></tr>
           </tbody></table></div>
         ${w.tracker.total && !w.tracker.complete ? html`<p class="small muted" style="margin-top:8px">* Tracker total covers only entries with a recorded daily value. Blank or pending tracker hours are not counted as zero.</p>` : ''}
       </section>`);

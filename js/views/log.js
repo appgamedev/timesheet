@@ -21,14 +21,12 @@ export default function logView(el, ctx) {
             <button class="btn btn-sm" data-action="copyPrev" title="Copy entries from the previous day you worked">${icon('copy')} Copy previous day</button>
           </div>
         </div>
-        ${entryFormHTML(s, { date, circuitId: keep.circuitId || '', platform: keep.platform })}
-        <div style="margin-top:12px"><span class="stat-label">Quick hours</span>
-          <div class="chips" style="margin-top:6px">
+        ${entryFormHTML(s, { date, circuitId: keep.circuitId || '', platform: keep.platform }, { afterHours: html`
+          <div class="chips quick-chips" role="group" aria-label="Quick hours">
             ${remaining > 0 ? html`<button type="button" class="chip" data-action="quick" data-v="${fmtH(remaining)}">Rest of day · ${fmtH(remaining)}</button>` : ''}
             ${['0.25', '0.50', '1.00', '2.00', '4.00', '8.00'].map(v => html`<button type="button" class="chip" data-action="quick" data-v="${v}">${v}</button>`)}
-          </div>
-        </div>
-        <div class="form-actions"><span class="small muted" style="margin-right:auto;align-self:center">Press <span class="kbd">Enter</span> to save</span><button class="btn btn-primary btn-lg" data-action="save">${icon('check')} Save entry</button></div>
+          </div>` })}
+        <div class="form-actions save-bar"><span class="small muted hide-m" style="margin-right:auto;align-self:center">Press <span class="kbd">Enter</span> to save</span><button class="btn btn-primary btn-lg" data-action="save">${icon('check')} Save entry</button></div>
       </section>
       <section aria-live="polite" id="day-panel">${dayPanel(store, date)}</section>
     </div>`);
@@ -41,7 +39,8 @@ export default function logView(el, ctx) {
     form.addEventListener('keydown', ev => {
       if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); save(); }
     });
-    (keep.focus === 'hours' ? form.elements.hours : form.elements.circuitId).focus();
+    // On phones, don't auto-focus: it pops the keyboard/picker open on arrival.
+    if (matchMedia('(min-width: 861px)').matches) (keep.focus === 'hours' ? form.elements.hours : form.elements.circuitId).focus();
 
     async function save() {
       const fields = { ...read(), source: 'manual' };
@@ -60,7 +59,11 @@ export default function logView(el, ctx) {
 
   onActions(el, {
     save: () => ctx._save(),
-    quick: b => { const f = el.querySelector('form.entry-form'); f.elements.hours.value = b.dataset.v; f.elements.hours.focus(); },
+    quick: b => {
+      const f = el.querySelector('form.entry-form'); f.elements.hours.value = b.dataset.v;
+      el.querySelectorAll('.quick-chips .chip').forEach(x => x.classList.toggle('on', x === b));
+      if (matchMedia('(min-width: 861px)').matches) f.elements.hours.focus();
+    },
     repeat: () => {
       const last = [...store.state.entries].filter(e => !store.state.circuits.find(c => c.id === e.circuitId)?.archived)
         .sort((a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt))[0];
@@ -68,7 +71,7 @@ export default function logView(el, ctx) {
       const f = el.querySelector('form.entry-form');
       f.elements.circuitId.value = last.circuitId;
       f.elements.circuitId.dispatchEvent(new Event('change'));
-      f.elements.hours.focus();
+      if (matchMedia('(min-width: 861px)').matches) f.elements.hours.focus();
       toast(`Circuit set to ${circuitLabel(circuitById(store.state, last.circuitId))}.`, { type: 'info', timeout: 2500 });
     },
     copyPrev: () => copyPreviousDay(store, date, () => draw()),
@@ -91,7 +94,7 @@ function dayPanel(store, date) {
     <div class="card-head"><h2>${fmtDate(date, { long: true })}</h2><span class="badge ${st === 'exact' ? 'green' : st === 'under' ? 'amber' : st === 'over' ? 'purple' : ''}">${fmtH(total)} / ${fmtH(set.standardDayCH)} h</span></div>
     ${list.length ? html`<div class="table-wrap"><table class="table stack"><thead><tr><th>Circuit</th><th class="num">Hours</th><th class="num">Tracker</th><th></th></tr></thead><tbody>
       ${list.map(e => { const c = circuitById(s, e.circuitId); return html`<tr>
-        <td data-label="Circuit"><b>${c?.name || '(deleted)'}</b>${sampleBadge(e)} <span class="muted small">${c?.number || ''}${c?.dop ? ' · DOP ' + c.dop : ''}</span>${e.source === 'timer' ? html` <span class="badge blue">Timer</span>` : ''}${e.projectStatus ? html` ${statusBadge(e.projectStatus)}` : ''}${e.notes ? html`<div class="small muted">${e.notes}</div>` : ''}</td>
+        <td class="cell-title" data-label="Circuit"><b>${c?.name || '(deleted)'}</b>${sampleBadge(e)} <span class="muted small">${c?.number || ''}${c?.dop ? ' · DOP ' + c.dop : ''}</span>${e.source === 'timer' ? html` <span class="badge blue">Timer</span>` : ''}${e.projectStatus ? html` ${statusBadge(e.projectStatus)}` : ''}${e.notes ? html`<div class="small muted">${e.notes}</div>` : ''}</td>
         <td class="num" data-label="Hours"><b>${fmtH(e.hoursCH)}</b></td>
         <td class="num" data-label="Tracker">${trackerCell(e)}</td>
         <td class="actions"><button class="icon-btn" data-action="edit" data-id="${e.id}" aria-label="Edit entry">${icon('edit')}</button><button class="icon-btn danger" data-action="del" data-id="${e.id}" aria-label="Delete entry">${icon('trash')}</button></td></tr>`; })}
