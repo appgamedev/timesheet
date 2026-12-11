@@ -16,4 +16,5 @@ page = page.replace('<script type="module" src="js/app.js"></script>', '');
 page = page.replace('</body>', () => `<script>\n${safe(out.outputFiles[0].text)}</script>\n</body>`);
 mkdirSync(root + 'dist', { recursive: true });
 writeFileSync(root + 'dist/CircuitTrack.html', page);
+writeFileSync(root + 'dist/index.html', page); // served by Vercel
 console.log(`dist/CircuitTrack.html  ${(page.length / 1024).toFixed(0)} KB`);
