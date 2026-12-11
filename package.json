@@ -1,0 +1,27 @@
+{
+  "name": "circuittrack",
+  "version": "1.0.0",
+  "description": "CircuitTrack – time tracking for utility inspection review work",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/serve.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/appgamedev/timesheet.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/appgamedev/timesheet/issues"
+  },
+  "homepage": "https://github.com/appgamedev/timesheet#readme",
+  "devDependencies": {
+    "chart.js": "^4.6.3",
+    "esbuild": "^0.28.2",
+    "exceljs": "^4.4.0"
+  },
+  "type": "module"
+}
