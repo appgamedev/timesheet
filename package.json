@@ -19,6 +19,7 @@
   },
   "homepage": "https://github.com/appgamedev/timesheet#readme",
   "devDependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "chart.js": "^4.6.3",
     "esbuild": "^0.28.2",
     "exceljs": "^4.4.0"

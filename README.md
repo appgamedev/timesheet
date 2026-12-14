@@ -24,7 +24,7 @@ Open https://circuittrack.vercel.app and add it to your home screen. It then ope
 - **iPhone (Safari):** Share → Add to Home Screen
 - **Android (Chrome):** ⋮ menu → Add to Home screen / Install app
 
-On phones there's a bottom tab bar (Home, Log, Timer, Timesheet, More), tables turn into cards, and dialogs slide up from the bottom. Data stays on each device, so your phone and computer each keep their own copy.
+On phones there's a bottom tab bar (Home, Log, Timer, Timesheet, More), tables turn into cards, and dialogs slide up from the bottom. Sign in with the same account on your phone and computer and they share the same data.
 
 ## Features
 
@@ -48,20 +48,19 @@ On phones there's a bottom tab bar (Home, Log, Timer, Timesheet, More), tables t
 - **Daily** tracker values (on each entry) and **cumulative** circuit totals (on the circuit) are kept apart. A cumulative value is stored once and never added up day by day.
 - On import, text such as "Started" or "No tracker hours" becomes a status or note, never a number. Original cell values are kept on each imported entry.
 
-## Storage: please read
+## Accounts and storage
 
-Data is saved automatically in the browser's IndexedDB **on this device only**:
+- **Sign-in:** email and password through Supabase Auth (project `circuittrack`). Passwords go straight to Supabase and are never stored by the app.
+- **Cloud data:** one row per record in `public.records`, with row-level security so each account can only read and write its own rows. Signed-out visitors have no access.
+- **Sync:** each device keeps a copy in IndexedDB, so the app works offline. Changes upload within seconds and other devices pick them up when opened, when the connection comes back, and every minute. If two devices edit the same record, the last change wins.
+- **Data saved before sign-in:** offered once after the first sign-in, then added to the account. Circuits with the same number and entries already in the account are not duplicated.
+- **Sign out:** optionally removes this device's copy. The data stays in the account.
+- **Backups:** Settings → Export backup still works as an extra copy you control.
 
-- It survives refreshes and restarts.
-- It is **not** synced to the cloud or to other devices.
-- It can be lost if you clear browsing data, use private browsing, or the browser evicts site storage.
-- The app asks the browser to make storage persistent, and keeps a daily snapshot for the last 7 days.
+### Supabase settings (one-time, in the dashboard)
 
-**Export a backup regularly** (Settings → Export backup), for example after each timesheet submission, and keep the file somewhere safe. **Settings → Export all data to Excel** writes a workbook in the same format the importer reads.
-
-## Recommended production architecture
-
-To sync between desktop and phone, keep the `js/core` modules as they are (they don't touch the page) and replace the persistence adapter in `js/core/store.js` with an API backed by a database. For example, Postgres through Supabase, with tables `circuits`, `entries`, `productivity` and `timer_sessions`, a numeric `hours_ch` integer column, text circuit numbers, row-level security per user, and audit history in a separate table.
+- Authentication → URL Configuration → **Site URL** = `https://circuittrack.vercel.app`, and add it under **Redirect URLs**. Without this, email confirmation and password-reset links point to `localhost`.
+- After creating your own account you can turn off new sign-ups: Authentication → Sign In / Providers → **Allow new users to sign up** = off.
 
 ## Code layout
 

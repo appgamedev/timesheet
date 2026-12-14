@@ -1,7 +1,7 @@
 // CircuitTrack service worker: lets the app open with no signal.
 // Network first (so updates arrive immediately), cached copy as fallback.
 // Only caches the app itself – your data stays in IndexedDB, never here.
-const CACHE = 'circuittrack-v1';
+const CACHE = 'circuittrack-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

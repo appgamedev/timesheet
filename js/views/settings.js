@@ -4,6 +4,7 @@ import { DOW_LONG, todayISO, weekEnding, fmtDate, isISODate } from '../core/date
 import { PLATFORMS } from '../core/model.js';
 import { buildWorkbook } from '../core/excel.js';
 import { circuitById } from './shared.js';
+import { MIN_PASSWORD, friendlyError } from '../auth.js';
 import { loadSampleData } from './sample.js';
 
 export default function settingsView(el, ctx) {
@@ -18,7 +19,19 @@ export default function settingsView(el, ctx) {
     try { persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : null; } catch { /* ignore */ }
     const hasSample = s.circuits.some(c => c.sample) || s.entries.some(e => e.sample) || s.productivity.some(p => p.sample);
 
+    const sync = ctx.sync; const pending = sync ? sync.pending() : 0;
+    const legacy = ctx.base ? await ctx.base.get('state') : null;
+    const legacyCount = legacy ? (legacy.entries || []).filter(e => !e.sample).length : 0;
+    const legacyMerged = ctx.base && ctx.user ? await ctx.base.get(`legacy-merged:${ctx.user.id}`) : true;
     setHTML(el, html`<div class="grid grid-2">
+      ${ctx.user ? html`<section class="card"><div class="card-head"><h2>${icon('user')} Account</h2></div>
+        <dl class="dl"><dt>Signed in as</dt><dd>${ctx.user.email}</dd>
+          <dt>Sync</dt><dd>${sync?.status === 'synced' && !pending ? 'Up to date' : sync?.status === 'offline' ? 'Offline – changes are saved on this device and sync when you reconnect' : sync?.status === 'error' ? `Problem: ${sync.lastError?.message || 'unknown error'}` : pending ? `${pending} change(s) waiting to sync` : 'Waiting'}</dd>
+          <dt>Last synced</dt><dd>${sync?.lastSyncedAt ? sync.lastSyncedAt.toLocaleString() : '—'}</dd></dl>
+        <div class="btn-group" style="margin-top:14px"><button class="btn" data-action="syncNow">${icon('cloud')} Sync now</button><button class="btn" data-action="changePw">${icon('lock')} Change password</button><button class="btn" data-action="signOut">Sign out</button></div>
+        ${legacyCount && !legacyMerged ? html`<div class="banner" style="margin-top:14px">${icon('info')}<div class="small">This browser has ${legacyCount} entries saved before you signed in. <button class="btn btn-sm" data-action="mergeLegacy">Add them to my account</button></div></div>` : ''}
+        <p class="small muted" style="margin-top:12px">Your records are stored in your private CircuitTrack database and on each device you sign in on, so the app also works offline. Only your account can read them.</p>
+      </section>` : ''}
       <section class="card"><div class="card-head"><h2>${icon('gear')} Preferences</h2></div>
         <form id="prefs" novalidate><div class="form-grid">
           <label class="field">Appearance<select name="theme">${options([{ value: 'system', label: 'Match device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }], set.theme)}</select></label>
@@ -33,7 +46,7 @@ export default function settingsView(el, ctx) {
       </section>
 
       <section class="card"><div class="card-head"><h2>${icon('download')} Backup & restore</h2></div>
-        <div class="banner warn">${icon('warn')}<div class="small"><b>Your data lives only in this browser on this device.</b> It survives refreshes and restarts, but it is <b>not</b> synced to the cloud or to your phone, and it can be lost if you clear browsing data, use private browsing, or the browser evicts site storage. Export a backup file regularly (weekly, after submitting your timesheet) and keep it somewhere safe, e.g. OneDrive.</div></div>
+        <p class="small muted">Your data syncs to your account automatically. A backup file is an extra copy you control – handy before big changes like a large import.</p>
         <div class="btn-group"><button class="btn btn-primary" data-action="backup">${icon('download')} Export backup (.json)</button>
           <label class="btn">${icon('upload')} Restore from backup<input type="file" id="restore" accept=".json,application/json" hidden></label>
           <button class="btn" data-action="exportAll">${icon('download')} Export all data to Excel</button></div>
@@ -62,7 +75,7 @@ export default function settingsView(el, ctx) {
       <section class="card"><div class="card-head"><h2>${icon('warn')} Data management</h2></div>
         ${hasSample ? html`<p><b>Sample data is loaded.</b> It is labelled "Sample" and is not real.</p><button class="btn" data-action="removeSample">Remove sample data</button>` : html`<p class="small muted">Sample data lets you try the app with clearly labelled made-up records.</p><button class="btn" data-action="loadSample">Load sample data</button>`}
         <hr style="border:0;border-top:1px solid var(--c-border);margin:18px 0">
-        <p class="small muted">Permanently erase all entries, circuits, productivity and timer records from this browser. Export a backup first.</p>
+        <p class="small muted">Permanently erase all entries, circuits, productivity and timer records from your account on every device. Export a backup first.</p>
         <button class="btn btn-danger" data-action="erase">${icon('trash')} Erase all data</button>
         <hr style="border:0;border-top:1px solid var(--c-border);margin:18px 0">
         <p class="small muted">CircuitTrack v1.0 · all calculations use exact hundredths of an hour. Press <span class="kbd">?</span> for keyboard shortcuts.</p>
@@ -93,7 +106,7 @@ export default function settingsView(el, ctx) {
       try {
         const obj = JSON.parse(await file.text());
         const n = obj?.data?.entries?.length ?? 0;
-        if (!await confirmDialog({ title: 'Replace all data?', message: `Restore "${file.name}" (${n} entries, exported ${obj?.exportedAt ? new Date(obj.exportedAt).toLocaleString() : 'unknown date'})?\n\nThis REPLACES everything currently in CircuitTrack on this device. Today's automatic snapshot lets you go back if needed.`, confirmLabel: 'Replace data', danger: true })) return;
+        if (!await confirmDialog({ title: 'Replace all data in your account?', message: `Restore "${file.name}" (${n} entries, exported ${obj?.exportedAt ? new Date(obj.exportedAt).toLocaleString() : 'unknown date'})?\n\nThis REPLACES everything in your CircuitTrack account, on all your devices. Today's automatic snapshot lets you go back if needed.`, confirmLabel: 'Replace data', danger: true })) return;
         await store.snapshotIfNeeded();
         store.importBackup(obj);
         toast('Backup restored.');
@@ -127,10 +140,32 @@ export default function settingsView(el, ctx) {
       draw();
     },
     delOff: b => { store.updateSettings({ daysOff: (store.state.settings.daysOff || []).filter(x => x.date !== b.dataset.date) }); toast('Day off removed.'); draw(); },
+    syncNow: async () => { await ctx.sync.sync(); toast(ctx.sync.status === 'synced' ? 'Synced.' : 'Could not sync right now – changes are kept on this device.', { type: ctx.sync.status === 'synced' ? 'success' : 'warn' }); draw(); },
+    mergeLegacy: async () => {
+      const legacy = await ctx.base.get('state');
+      ctx.mergeLegacyNow({ ...legacy, circuits: legacy.circuits.filter(c => !c.sample), entries: legacy.entries.filter(e => !e.sample), productivity: (legacy.productivity || []).filter(x => !x.sample) });
+      await ctx.base.set(`legacy-merged:${ctx.user.id}`, true); draw();
+    },
+    changePw: () => changePassword(ctx),
+    signOut: () => {
+      const pending = ctx.sync.pending();
+      modal({
+        title: 'Sign out?',
+        content: html`<form>${pending ? html`<div class="banner warn">${icon('warn')}<div>${pending} change(s) haven't synced yet. CircuitTrack will try to sync them first – stay online until it finishes.</div></div>` : ''}
+          <label class="check"><input type="checkbox" name="remove" checked> Remove my data from this device (recommended on shared devices)</label>
+          <p class="small muted" style="margin-top:10px">Your data stays in your account. Sign in again to get it back.</p>
+          <div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">Sign out</button></div></form>`,
+        onMount: (mel) => mel.querySelector('form').addEventListener('submit', ev => {
+          ev.preventDefault();
+          const b = ev.target.querySelector('button[type=submit]'); b.disabled = true; b.textContent = 'Signing out…';
+          ctx.signOut({ removeLocal: ev.target.elements.remove.checked });
+        }),
+      });
+    },
     loadSample: () => { loadSampleData(store); draw(); },
     removeSample: async () => { if (await confirmDialog({ title: 'Remove sample data?', message: 'All records marked Sample will be removed. Your real data is not affected.', confirmLabel: 'Remove' })) { store.removeSampleData(); toast('Sample data removed.'); draw(); } },
     erase: async () => {
-      if (!await confirmDialog({ title: 'Erase ALL data?', message: 'Every entry, circuit, productivity record and timer session on this device will be deleted. This cannot be undone except from a backup file or snapshot.', confirmLabel: 'Continue', danger: true })) return;
+      if (!await confirmDialog({ title: 'Erase ALL data?', message: 'Every entry, circuit, productivity record and timer session in your account will be deleted, on all devices. This cannot be undone except from a backup file or snapshot.', confirmLabel: 'Continue', danger: true })) return;
       modal({
         title: 'Type ERASE to confirm',
         content: html`<form><label class="field">Confirmation<input name="c" autocomplete="off" autofocus></label><div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-danger" type="submit">Erase everything</button></div></form>`,
@@ -145,6 +180,27 @@ export default function settingsView(el, ctx) {
   });
 
   draw();
+}
+
+function changePassword(ctx) {
+  modal({
+    title: 'Change password',
+    content: html`<form novalidate>
+      <input type="email" name="username" value="${ctx.user.email}" autocomplete="username" hidden>
+      <label class="field">New password (at least ${MIN_PASSWORD} characters)<input type="password" name="pw" autocomplete="new-password" autofocus></label>
+      <label class="field" style="margin-top:12px">Confirm new password<input type="password" name="pw2" autocomplete="new-password"></label>
+      <div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">Save password</button></div></form>`,
+    onMount: (mel, close) => mel.querySelector('form').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const f = ev.target.elements;
+      if (f.pw.value.length < MIN_PASSWORD) return showErrors(ev.target, [`Password must be at least ${MIN_PASSWORD} characters.`]);
+      if (f.pw.value !== f.pw2.value) return showErrors(ev.target, ["The two passwords don't match."]);
+      const { error } = await ctx.client.auth.updateUser({ password: f.pw.value });
+      f.pw.value = ''; f.pw2.value = '';
+      if (error) return showErrors(ev.target, [friendlyError(error)]);
+      close(); toast('Password changed.');
+    }),
+  });
 }
 
 function describeEntryChange(s, ch) {

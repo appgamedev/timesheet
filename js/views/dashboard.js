@@ -34,7 +34,7 @@ export default function dashboard(el, ctx) {
   setHTML(el, html`
     ${hasSample ? html`<div class="banner warn">${icon('warn')}<div><b>Sample data is loaded.</b> Figures marked "Sample" are made up for demonstration and are not your work records. <a href="#/settings">Remove sample data</a> before entering real hours.</div></div>` : ''}
     ${!hasData ? html`<div class="card" style="margin-bottom:16px">
-      ${emptyState('circuit', 'Welcome to CircuitTrack', 'Start by importing your existing Excel timesheets, adding a circuit, or logging today\'s hours. Everything is saved in this browser automatically.',
+      ${emptyState('circuit', 'Welcome to CircuitTrack', 'Start by importing your existing Excel timesheets, adding a circuit, or logging today\'s hours. Everything saves automatically and syncs to your account.',
         html`<div class="btn-group" style="justify-content:center"><a class="btn btn-primary" href="#/import">${icon('upload')} Import Excel</a><a class="btn" href="#/log">${icon('plus')} Log time</a><a class="btn" href="#/circuits?new=1">${icon('circuit')} Add circuit</a><button class="btn btn-subtle" data-action="sample">Load sample data</button></div>`)}
     </div>` : ''}
 

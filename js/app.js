@@ -1,6 +1,8 @@
 // CircuitTrack application shell: boot, routing, navigation, theme, shortcuts.
-import { Store, browserPersistence } from './core/store.js';
-import { html, icon, setHTML, toast } from './ui/dom.js';
+import { Store, browserPersistence, migrate } from './core/store.js';
+import { Sync, supabaseBackend, namespaced, mergeLocalIntoAccount } from './core/sync.js';
+import { makeClient, showAuth, hideAuth } from './auth.js';
+import { html, icon, setHTML, toast, confirmDialog } from './ui/dom.js';
 import { destroyCharts } from './ui/charts.js';
 import { isRunning, elapsedMs } from './core/timer.js';
 import { fmtDuration } from './core/hours.js';
@@ -35,7 +37,7 @@ const TABS = ['dashboard', 'log', 'timer', 'timesheet'];
 ROUTES.find(r => r.path === 'dashboard').tab = 'Home';
 ROUTES.find(r => r.path === 'log').tab = 'Log';
 
-const ctx = { store: null, params: {}, nav, refresh: () => route() };
+const ctx = { store: null, params: {}, nav, refresh: () => route(), signOut: o => signOut(o), mergeLegacyNow: r => mergeLegacyNow(r) };
 let current = null;
 let cleanup = null;
 
@@ -121,12 +123,20 @@ function applyTheme() {
 // ---- header widgets --------------------------------------------------------
 function updateSaveStatus() {
   const el = document.getElementById('save-status');
-  const s = ctx.store.status;
-  el.classList.toggle('error', s === 'error');
-  if (s === 'saving') el.innerHTML = String(html`<span class="label">Saving…</span>`);
-  else if (s === 'saved') el.innerHTML = String(html`${icon('check')}<span class="label">Saved</span>`);
-  else if (s === 'error') el.innerHTML = String(html`${icon('warn')}<span class="label">Not saved – export a backup</span>`);
-  else el.textContent = '';
+  const local = ctx.store?.status;
+  const sync = ctx.sync?.status;
+  const pending = ctx.sync ? ctx.sync.pending() : 0;
+  let cls = ''; let body;
+  if (local === 'error') { cls = 'error'; body = html`${icon('warn')}<span class="label">Not saved – export a backup</span>`; }
+  else if (local === 'saving' || sync === 'syncing') body = html`${icon('cloud')}<span class="label">Syncing…</span>`;
+  else if (sync === 'offline') { cls = 'warn'; body = html`${icon('cloud')}<span class="label">Offline – saved here${pending ? `, ${pending} to sync` : ''}</span>`; }
+  else if (sync === 'error') { cls = 'error'; body = html`${icon('warn')}<span class="label">Sync problem – tap to retry</span>`; }
+  else if (sync === 'synced' && !pending) body = html`${icon('check')}<span class="label">Synced</span>`;
+  else if (pending) body = html`${icon('cloud')}<span class="label">${pending} to sync</span>`;
+  else body = '';
+  el.className = `save-status ${cls}`;
+  el.innerHTML = String(body);
+  el.title = sync === 'error' && ctx.sync.lastError ? `Sync error: ${ctx.sync.lastError.message || ctx.sync.lastError}` : ctx.sync?.lastSyncedAt ? `Last synced ${ctx.sync.lastSyncedAt.toLocaleTimeString()}. Tap to sync now.` : 'Tap to sync now';
 }
 
 function updateTimerPill() {
@@ -168,52 +178,154 @@ function showShortcuts() {
 }
 
 // ---- boot --------------------------------------------------------------------
+const LAST_USER = 'circuittrack-last-user';
+let shellReady = false;
+
 async function boot() {
   buildNav();
-  const persistence = await browserPersistence();
-  const store = new Store(persistence);
-  ctx.store = store;
-  try {
-    await store.load();
-  } catch (err) {
-    console.error(err);
-    toast('Could not read saved data. Nothing has been changed. Try reloading.', { type: 'error', timeout: 15000 });
+  const base = await browserPersistence();
+  ctx.base = base;
+  const client = makeClient();
+  ctx.client = client;
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker not registered', err));
   }
-  if (navigator.storage && navigator.storage.persist) {
-    navigator.storage.persisted().then(p => p || navigator.storage.persist()).catch(() => {});
+  if (!client) {
+    document.getElementById('auth-root').hidden = false;
+    document.getElementById('auth-root').innerHTML = '<div class="auth-wrap"><div class="auth-card"><h1>Can\'t load sign-in</h1><p>Check your internet connection and reload the page.</p></div></div>';
+    return;
   }
-  document.getElementById('storage-note').innerHTML = String(html`Data is saved in this browser on this device (${persistence.kind === 'indexeddb' ? 'IndexedDB' : persistence.kind}). <a href="#/settings">Back up regularly.</a>`);
 
-  applyTheme();
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
-  document.getElementById('theme-btn').addEventListener('click', () => {
-    const dark = document.documentElement.dataset.theme === 'dark';
-    store.updateSettings({ theme: dark ? 'light' : 'dark' });
+  let recovering = false;
+  client.auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      recovering = true;
+      showAuth(client, 'reset', { onSignedIn: () => { toast('Password changed.'); location.replace(location.pathname + '#/dashboard'); location.reload(); } });
+    }
   });
 
+  let session = null;
+  try { session = (await client.auth.getSession()).data.session; } catch (err) { console.warn(err); }
+  // Remove ?code=… left by email links.
+  if (location.search) history.replaceState(null, '', location.pathname + location.hash);
+  if (recovering) return; // the "set a new password" screen is showing
+
+  if (session?.user) return startApp(session.user, { online: true });
+  // Offline with a remembered account: open this device's copy; sync resumes later.
+  const last = readLastUser();
+  if (last && navigator.onLine === false) return startApp(last, { online: false });
+  showAuth(client, 'signin', { email: last?.email || '', onSignedIn: s => startApp(s.user, { online: true, justSignedIn: true }) });
+}
+
+function readLastUser() { try { return JSON.parse(localStorage.getItem(LAST_USER) || 'null'); } catch { return null; } }
+
+async function startApp(user, { justSignedIn = false } = {}) {
+  hideAuth();
+  try { localStorage.setItem(LAST_USER, JSON.stringify({ id: user.id, email: user.email })); } catch { /* ignore */ }
+  ctx.user = { id: user.id, email: user.email };
+  const p = namespaced(ctx.base, `u:${user.id}:`);
+  const store = new Store(p);
+  ctx.store = store;
+  try { await store.load(); } catch (err) {
+    console.error(err);
+    toast('Could not read data saved on this device. Nothing has been changed. Try reloading.', { type: 'error', timeout: 15000 });
+  }
+  const meta = await p.get('sync-meta');
+  const sync = new Sync(store, supabaseBackend(ctx.client, user.id), meta, m => p.set('sync-meta', m));
+  ctx.sync = sync;
+  sync.onStatus(updateSaveStatus);
+
+  document.getElementById('storage-note').innerHTML = String(html`${icon('cloud')} Signed in as <b>${user.email}</b>. Changes sync to your account. <a href="#/settings">Account</a>`);
+
+  if (!shellReady) setupShell();
   store.subscribe(reason => {
     if (reason === 'status') return updateSaveStatus();
     updateTimerPill();
     if (reason === 'settings') { applyTheme(); if (current?.path === 'settings' || current?.path === 'dashboard') route(); }
+    if (reason === 'sync') { if (!document.body.classList.contains('modal-open') && !document.activeElement?.matches?.('input, textarea, select')) route(); return; }
+    if (reason !== 'load') scheduleSync();
   });
+  applyTheme();
   updateTimerPill();
+  route();
+
+  // First sync (downloads the account's data on a new device), then offer to
+  // add anything saved on this device before sign-in existed.
+  await sync.sync();
+  if (sync.status === 'synced') { applyTheme(); route(); }
+  await offerLegacyMerge();
+}
+
+let syncTimer = null;
+function scheduleSync(delay = 1500) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => ctx.sync?.sync(), delay);
+}
+
+function setupShell() {
+  shellReady = true;
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  document.getElementById('theme-btn').addEventListener('click', () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    ctx.store.updateSettings({ theme: dark ? 'light' : 'dark' });
+  });
+  document.getElementById('save-status').addEventListener('click', () => ctx.sync?.sync());
   setInterval(updateTimerPill, 1000);
-
-  // Flush pending saves when the page is hidden or closed.
-  const flush = () => { if (store.saveTimer) store.flush(); };
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  // Keep devices current: sync when the app comes back to the foreground, when
+  // the connection returns, and every minute while open.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { if (ctx.store?.saveTimer) ctx.store.flush(); if (ctx.sync?.pending()) ctx.sync.sync(); }
+    else ctx.sync?.sync();
+  });
+  window.addEventListener('online', () => ctx.sync?.sync());
+  setInterval(() => { if (document.visibilityState === 'visible') ctx.sync?.sync(); }, 60000);
+  const flush = () => { if (ctx.store?.saveTimer) ctx.store.flush(); };
   window.addEventListener('pagehide', flush);
-  window.addEventListener('beforeunload', e => { if (store.saveTimer) { flush(); e.preventDefault(); } });
-
+  window.addEventListener('beforeunload', e => { if (ctx.store?.saveTimer) { flush(); e.preventDefault(); } });
   window.addEventListener('hashchange', route);
   document.addEventListener('keydown', onKey);
   if (!window.Chart) console.warn('Chart.js not loaded – charts disabled');
+  window.CircuitTrack = ctx; // handy for debugging in the console
+}
+
+/** Data saved on this device before sign-in was added. Offer to move it into the account once. */
+async function offerLegacyMerge() {
+  const flagKey = `legacy-merged:${ctx.user.id}`;
+  if (await ctx.base.get(flagKey)) return;
+  const legacy = await ctx.base.get('state');
+  if (!legacy || !((legacy.entries || []).length || (legacy.circuits || []).length)) return;
+  const real = { ...legacy, circuits: legacy.circuits.filter(c => !c.sample), entries: legacy.entries.filter(e => !e.sample), productivity: (legacy.productivity || []).filter(x => !x.sample) };
+  if (!real.entries.length && !real.circuits.length) { await ctx.base.set(flagKey, true); return; }
+  const ok = await confirmDialog({
+    title: 'Add this device\'s data to your account?',
+    message: `This browser has ${real.entries.length} time entries and ${real.circuits.length} circuits saved before you signed in.\n\nAdd them to your account so they appear on all your devices? Circuits with the same number and entries already in your account are not duplicated. (Sample data is left out.)`,
+    confirmLabel: 'Add to my account',
+  });
+  if (!ok) { toast('Not added. You can do this later from Settings.', { type: 'info' }); return; }
+  mergeLegacyNow(real);
+  await ctx.base.set(flagKey, true);
+}
+
+export function mergeLegacyNow(real) {
+  let added;
+  ctx.store.commit('Added data saved before sign-in', s => { const r = mergeLocalIntoAccount(s, migrate(real)); added = r.added; return r.state; });
+  toast(`Added ${added.entries} entries and ${added.circuits} circuits to your account.`);
   route();
-  // Offline support when hosted (e.g. Vercel). Skipped for file:// and localhost.
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker not registered', err));
+  ctx.sync.sync();
+}
+
+export async function signOut({ removeLocal }) {
+  if (ctx.sync) await ctx.sync.sync();
+  if (ctx.store?.saveTimer) await ctx.store.flush();
+  try { await ctx.client.auth.signOut(); } catch (err) { console.warn(err); }
+  if (removeLocal) {
+    const p = namespaced(ctx.base, `u:${ctx.user.id}:`);
+    for (const k of await p.keys()) await p.del(k);
   }
-  window.CircuitTrack = { store }; // handy for debugging in the console
+  try { localStorage.removeItem(LAST_USER); } catch { /* ignore */ }
+  location.replace(location.pathname + '#/dashboard');
+  location.reload();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

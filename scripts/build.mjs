@@ -12,6 +12,7 @@ let page = read('index.html');
 page = page.replace('<link rel="stylesheet" href="css/app.css">', () => `<style>\n${read('css/app.css')}\n</style>`);
 page = page.replace('<script src="vendor/chart.umd.min.js" defer></script>', () => `<script>/* Chart.js (MIT) */\n${safe(read('vendor/chart.umd.min.js'))}</script>`);
 page = page.replace('<script src="vendor/exceljs.min.js" defer></script>', () => `<script>/* ExcelJS (MIT) */\n${safe(read('vendor/exceljs.min.js'))}</script>`);
+page = page.replace('<script src="vendor/supabase.js" defer></script>', () => `<script>/* supabase-js (MIT) */\n${safe(read('vendor/supabase.js'))}</script>`);
 page = page.replace('<script type="module" src="js/app.js"></script>', '');
 page = page.replace('</body>', () => `<script>\n${safe(out.outputFiles[0].text)}</script>\n</body>`);
 mkdirSync(root + 'dist', { recursive: true });
