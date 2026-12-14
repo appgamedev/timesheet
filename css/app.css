@@ -552,3 +552,4 @@ fieldset legend { padding: 0; }
   .table.stack tr.total td { width: auto; flex: 1 1 auto; }
   .table.stack tr.total td:first-child { flex-basis: 100%; justify-content: flex-start; text-align: left; font-weight: 700; }
 }
+.cal-off { font-size: 11px; font-weight: 600; color: var(--c-primary); background: var(--c-primary-soft); border-radius: 4px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }

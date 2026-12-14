@@ -23,6 +23,8 @@ export const DEFAULT_SETTINGS = {
   standardWeekCH: 4000,       // 40.00 h
   weekEndDow: 5,              // Friday -> Saturday–Friday workweeks
   workDays: [1, 2, 3, 4, 5],  // days that count as "missing" when empty
+  startDate: '',              // first day of work; earlier days are never flagged
+  daysOff: [],                // [{ date, label }] holidays / PTO – not flagged, lower the expected week
   benchmarkIPH: null,         // personal images-per-hour benchmark
   defaultPlatform: 'Limitless',
 };

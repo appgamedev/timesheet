@@ -333,3 +333,18 @@ test('Fieldglass daily-allocation layout', () => {
   assert.equal(weekSummary(s.entries, '2026-12-04', S).totalCH, 3200);
   assert.equal(parseWeekRange('12/26-01/01', '2026-12-30'), '2027-01-01');
 });
+
+test('start date and days off are not flagged and lower expected hours', () => {
+  const set = { ...S, startDate: '2026-11-03', daysOff: [{ date: '2026-11-11', label: 'Veterans Day' }] };
+  const mk = (date) => ({ date, circuitId: 'c', hoursCH: 800, trackerCH: null });
+  const w1 = weekSummary(['2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'].map(mk), '2026-11-06', set);
+  assert.deepEqual(w1.missingDays, []);
+  assert.equal(w1.expectedCH, 3200);
+  assert.equal(w1.remainingCH, 0);
+  const w2 = weekSummary(['2026-11-09', '2026-11-10', '2026-11-12', '2026-11-13'].map(mk), '2026-11-13', set);
+  assert.deepEqual(w2.missingDays, []);
+  assert.equal(w2.expectedCH, 3200);
+  assert.equal(w2.days.find(d => d.date === '2026-11-11').dayOff.label, 'Veterans Day');
+  // Without the settings the same weeks are flagged
+  assert.deepEqual(weekSummary(['2026-11-09'].map(mk), '2026-11-13', S).missingDays.length, 4);
+});

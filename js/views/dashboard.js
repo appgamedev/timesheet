@@ -25,7 +25,7 @@ export default function dashboard(el, ctx) {
   const activeCircuit = activeTimer ? circuitById(s, activeTimer.circuitId) : null;
   const lastToday = todays.length ? circuitById(s, [...todays].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0].circuitId) : null;
   const dayPct = Math.min(100, Math.round(todayCH / set.standardDayCH * 100));
-  const weekPct = Math.min(100, Math.round(w.totalCH / set.standardWeekCH * 100));
+  const weekPct = w.expectedCH ? Math.min(100, Math.round(w.totalCH / w.expectedCH * 100)) : 100;
   const hasData = s.entries.length || s.circuits.length;
   const hasSample = s.circuits.some(c => c.sample) || s.entries.some(e => e.sample);
 
@@ -61,10 +61,10 @@ export default function dashboard(el, ctx) {
 
       <a class="card" href="#/timesheet?we=${we}" aria-labelledby="t-week">
         <div class="card-head"><h2 id="t-week">This week</h2><span class="muted">${fmtWeek(we)}</span></div>
-        <div class="stat-value">${fmtH(w.totalCH)}<small> / ${fmtH(set.standardWeekCH)} h</small></div>
-        <div class="progress ${w.totalCH > set.standardWeekCH ? 'over' : w.totalCH === set.standardWeekCH ? 'done' : ''}"><span style="width:${weekPct}%"></span></div>
+        <div class="stat-value">${fmtH(w.totalCH)}<small> / ${fmtH(w.expectedCH)} h</small></div>
+        <div class="progress ${w.totalCH > w.expectedCH ? 'over' : w.totalCH === w.expectedCH ? 'done' : ''}"><span style="width:${weekPct}%"></span></div>
         <div class="stat-row" style="margin-top:16px">
-          <div class="stat-mini"><span class="stat-label">To ${fmtH(set.standardWeekCH)} h</span><span class="v">${fmtH(w.remainingCH)}</span></div>
+          <div class="stat-mini"><span class="stat-label">To ${fmtH(w.expectedCH)} h</span><span class="v">${fmtH(w.remainingCH)}</span></div>
           <div class="stat-mini"><span class="stat-label">Circuits</span><span class="v">${w.circuitIds.length}</span></div>
           <div class="stat-mini"><span class="stat-label">Tracker hours</span><span class="v">${fmtH(w.tracker.ch)}</span><span class="small muted">${w.tracker.total ? `${w.tracker.recorded} of ${w.tracker.total} entries recorded` : 'no entries'}</span></div>
           <div class="stat-mini"><span class="stat-label">Images / hour</span><span class="v">${weekIPH === null ? '—' : weekIPH.toFixed(1)}</span></div>

@@ -38,8 +38,8 @@ export default function timesheetView(el, ctx) {
       <div class="print-only"><h2>Weekly Timesheet – Week ending ${fmtDate(we, { long: true })}</h2><p>${fmtWeek(we)} · Total ${fmtH(w.totalCH)} hours</p></div>
 
       <div class="grid grid-4 stat-grid no-print" style="margin-bottom:16px">
-        <div class="card"><div class="stat-label">Weekly total</div><div class="stat-value">${fmtH(w.totalCH)}<small> h</small></div><div class="stat-sub">Standard ${fmtH(set.standardWeekCH)} h</div></div>
-        <div class="card"><div class="stat-label">${w.overCH ? 'Over standard' : 'Remaining to standard'}</div><div class="stat-value">${fmtH(w.overCH || w.remainingCH)}<small> h</small></div><div class="stat-sub">${w.circuitIds.length} circuit${w.circuitIds.length === 1 ? '' : 's'} · ${w.entries.length} entr${w.entries.length === 1 ? 'y' : 'ies'}</div></div>
+        <div class="card"><div class="stat-label">Weekly total</div><div class="stat-value">${fmtH(w.totalCH)}<small> h</small></div><div class="stat-sub">Expected ${fmtH(w.expectedCH)} h${w.expectedCH !== set.standardWeekCH ? ` (${w.offDays.length} day${w.offDays.length === 1 ? '' : 's'} off)` : ''}</div></div>
+        <div class="card"><div class="stat-label">${w.overCH ? 'Over expected' : 'Remaining to expected'}</div><div class="stat-value">${fmtH(w.overCH || w.remainingCH)}<small> h</small></div><div class="stat-sub">${w.circuitIds.length} circuit${w.circuitIds.length === 1 ? '' : 's'} · ${w.entries.length} entr${w.entries.length === 1 ? 'y' : 'ies'}</div></div>
         <div class="card"><div class="stat-label">Tracker hours (daily values)</div><div class="stat-value">${fmtH(w.tracker.ch)}<small> h</small></div><div class="stat-sub">${w.tracker.recorded} recorded · ${w.tracker.pending} pending · ${w.tracker.unavailable} none · ${w.tracker.missing} blank${w.tracker.circuit ? ` · ${w.tracker.circuit} as circuit total` : ''}</div></div>
         <div class="card"><div class="stat-label">Items to review</div><div class="stat-value">${issues.length}</div><div class="stat-sub">${issues.length ? 'See list below' : 'Nothing flagged'}</div></div>
       </div>
@@ -52,7 +52,7 @@ export default function timesheetView(el, ctx) {
           <tbody>
           ${w.days.map(d => {
             const st = d.status; const dayCls = st === 'none' ? '' : st;
-            const head = html`<tr class="day-head"><td colspan="8">${DOW_LONG[dow(d.date)]}, ${fmtDate(d.date)} ${d.issues.includes('missing') && d.date <= today ? html`<span class="badge amber">No entries</span>` : ''}${d.issues.includes('under') ? html`<span class="badge amber">Under ${fmtH(set.standardDayCH)}</span>` : ''}${d.issues.includes('over') ? html`<span class="badge purple">Over ${fmtH(set.standardDayCH)}</span>` : ''}</td>
+            const head = html`<tr class="day-head"><td colspan="8">${DOW_LONG[dow(d.date)]}, ${fmtDate(d.date)} ${d.dayOff ? html`<span class="badge blue">${d.dayOff.label}</span><button class="btn btn-subtle btn-sm no-print" data-action="unoff" data-date="${d.date}" aria-label="Remove day off">${icon('x')}</button>` : ''}${d.beforeStart && !d.entries.length ? html`<span class="badge">Before start date</span>` : ''}${d.issues.includes('missing') && d.date <= today ? html`<span class="badge amber">No entries</span><button class="btn btn-subtle btn-sm no-print" data-action="dayoff" data-date="${d.date}">Mark day off</button>` : ''}${d.issues.includes('under') ? html`<span class="badge amber">Under ${fmtH(set.standardDayCH)}</span>` : ''}${d.issues.includes('over') ? html`<span class="badge purple">Over ${fmtH(set.standardDayCH)}</span>` : ''}</td>
               <td class="num ts-day-total ${dayCls}">${d.entries.length ? fmtH(d.totalCH) : '—'}</td><td class="actions no-print"><button class="icon-btn" data-action="add" data-date="${d.date}" aria-label="Add entry on ${fmtDate(d.date)}">${icon('plus')}</button></td></tr>`;
             const rows = d.entries.map(e => {
               const c = circuitById(s, e.circuitId);
@@ -109,6 +109,8 @@ export default function timesheetView(el, ctx) {
     edit: b => openEntryModal(store, store.get('entries', b.dataset.id), { onSaved: draw }),
     del: b => deleteEntryWithUndo(store, b.dataset.id, draw),
     print: () => window.print(),
+    dayoff: b => markDayOff(store, b.dataset.date, draw),
+    unoff: b => { store.updateSettings({ daysOff: (store.state.settings.daysOff || []).filter(x => x.date !== b.dataset.date) }); toast('Day off removed.'); draw(); },
     summary: () => showSummary(store, we),
     xlsx: async () => {
       if (!window.ExcelJS) return toast('Excel library not loaded.', { type: 'error' });
@@ -124,6 +126,24 @@ export default function timesheetView(el, ctx) {
   });
 
   draw();
+}
+
+/** Ask for a label and record a day off (holiday, PTO…). Hours are never changed. */
+export function markDayOff(store, date, after) {
+  modal({
+    title: `Day off · ${fmtDate(date, { withDow: true })}`,
+    content: html`<form novalidate><p class="muted small">Days off aren't flagged as missing, and the week's expected hours drop by one standard day.</p>
+      <label class="field">What was it?<input name="label" list="off-labels" value="Holiday" autocomplete="off" autofocus></label>
+      <datalist id="off-labels">${['Holiday', 'PTO', 'Sick', 'Unpaid day off', ...new Set((store.state.settings.daysOff || []).map(x => x.label))].map(l => html`<option value="${l}">`)}</datalist>
+      <div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-primary" type="submit">Mark day off</button></div></form>`,
+    onMount: (mel, close) => mel.querySelector('form').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const label = ev.target.elements.label.value.trim() || 'Day off';
+      const list = (store.state.settings.daysOff || []).filter(x => x.date !== date);
+      store.updateSettings({ daysOff: [...list, { date, label }].sort((a, b) => a.date.localeCompare(b.date)) });
+      close(); toast(`${fmtDate(date, { withDow: true })} marked as ${label}.`); after && after();
+    }),
+  });
 }
 
 function collectIssues(s, w) {
@@ -171,7 +191,7 @@ export function timesheetSpecs(s, we) {
     });
   }
   const totals = { date: null, circuit: 'Weekly Total', hours: w.totalCH, tracker: w.tracker.ch, dayTotal: w.totalCH, notes: w.tracker.total && !w.tracker.complete ? 'Tracker total covers recorded values only' : '' };
-  const daily = w.days.map(d => ({ date: d.date, day: DOW_LONG[dow(d.date)], hours: d.entries.length ? d.totalCH : null, circuits: new Set(d.entries.map(e => e.circuitId)).size || null, status: d.issues.includes('missing') ? 'No entries' : d.status === 'under' ? 'Under' : d.status === 'over' ? 'Over' : d.status === 'exact' ? 'OK' : '' }));
+  const daily = w.days.map(d => ({ date: d.date, day: DOW_LONG[dow(d.date)], hours: d.entries.length ? d.totalCH : null, circuits: new Set(d.entries.map(e => e.circuitId)).size || null, status: d.dayOff && !d.entries.length ? d.dayOff.label : d.issues.includes('missing') ? 'No entries' : d.status === 'under' ? 'Under' : d.status === 'over' ? 'Over' : d.status === 'exact' ? 'OK' : '' }));
   const byCircuit = [...hoursBy(w.entries, e => e.circuitId)].map(([cid, ch]) => { const c = circuitById(s, cid); return { circuit: c?.name, number: c?.number, dop: c?.dop, project: c?.project, hours: ch }; }).sort((a, b) => b.hours - a.hours);
   return [
     { name: 'Timesheet', title: `Weekly Timesheet – WE ${fmtUS(we)}`, subtitle: `${fmtWeek(we)} · generated by CircuitTrack`, columns, rows, totals },

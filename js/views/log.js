@@ -107,7 +107,7 @@ function dayPanel(store, date) {
       <span class="cal-num" style="width:auto">${DOW_SHORT[dow(d.date)]} ${Number(d.date.slice(8))}</span><span class="cal-hours">${d.entries.length ? fmtH(d.totalCH) : '–'}</span></button>`)}</div>
     <div class="stat-row" style="margin-top:14px">
       <div class="stat-mini"><span class="stat-label">Week total</span><span class="v">${fmtH(w.totalCH)} h</span></div>
-      <div class="stat-mini"><span class="stat-label">Remaining to ${fmtH(set.standardWeekCH)}</span><span class="v">${fmtH(w.remainingCH)} h</span></div>
+      <div class="stat-mini"><span class="stat-label">Remaining to ${fmtH(w.expectedCH)}</span><span class="v">${fmtH(w.remainingCH)} h</span></div>
     </div>
   </div>`;
 }

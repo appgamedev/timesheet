@@ -1,6 +1,6 @@
 import { html, icon, setHTML, onActions, toast, options, confirmDialog, downloadBlob, XLSX_MIME, formData, showErrors, modal } from '../ui/dom.js';
 import { fmtH, toCH } from '../core/hours.js';
-import { DOW_LONG, todayISO, weekEnding } from '../core/dates.js';
+import { DOW_LONG, todayISO, weekEnding, fmtDate, isISODate } from '../core/dates.js';
 import { PLATFORMS } from '../core/model.js';
 import { buildWorkbook } from '../core/excel.js';
 import { circuitById } from './shared.js';
@@ -26,6 +26,7 @@ export default function settingsView(el, ctx) {
           <label class="field">Standard workday (hours)<input name="day" value="${fmtH(set.standardDayCH)}" inputmode="decimal"></label>
           <label class="field">Standard workweek (hours)<input name="week" value="${fmtH(set.standardWeekCH)}" inputmode="decimal"></label>
           <label class="field span-2">Workweek ends on<select name="weekEndDow">${options(DOW_LONG.map((d, i) => ({ value: i, label: `${d} (${DOW_LONG[(i + 1) % 7]}–${d} weeks)` })), set.weekEndDow)}</select><span class="hint">Your Fieldglass weeks run Saturday–Friday, so this should be Friday. This week ends ${weekEnding(todayISO(), set.weekEndDow)}.</span></label>
+          <label class="field">First day of work<input type="date" name="startDate" value="${set.startDate || ''}"><span class="hint">Days before this are never flagged as missing.</span></label>
           <fieldset class="span-all" style="border:0;padding:0;margin:0"><legend class="stat-label" style="margin-bottom:6px">Workdays (flagged when empty)</legend>
             <div class="chips">${DOW_LONG.map((d, i) => html`<label class="check chip"><input type="checkbox" name="wd${i}" ${set.workDays.includes(i) ? 'checked' : ''}> ${d.slice(0, 3)}</label>`)}</div></fieldset>
         </div><div class="form-actions"><button class="btn btn-primary" type="submit">Save preferences</button></div></form>
@@ -43,6 +44,12 @@ export default function settingsView(el, ctx) {
         <dl class="dl small" style="margin-top:16px"><dt>Records</dt><dd>${s.entries.length} entries · ${s.circuits.length} circuits · ${s.productivity.length} productivity · ${s.timerSessions.length} timer sessions</dd>
           <dt>Storage used</dt><dd>${usage ? `${(usage.usage / 1024).toFixed(0)} KB of ${(usage.quota / 1048576).toFixed(0)} MB available` : 'Unknown'}</dd>
           <dt>Persistent storage</dt><dd>${persisted === null ? 'Unknown' : persisted ? 'Granted – the browser will not auto-evict' : 'Not granted – browser may clear data under storage pressure'}</dd></dl>
+      </section>
+
+      <section class="card"><div class="card-head"><h2>${icon('calendar')} Days off</h2></div>
+        <p class="small muted">Holidays, PTO and other days you didn't work. They aren't flagged as missing, and that week's expected hours drop by one standard day. You can also mark them from the timesheet.</p>
+        <form id="off-form" class="btn-group" style="margin-bottom:12px" novalidate><input type="date" name="date" aria-label="Date" style="width:auto"><input name="label" placeholder="e.g. Veterans Day" aria-label="Label" style="width:auto;flex:1;min-width:140px"><button class="btn" type="submit">${icon('plus')} Add</button></form>
+        ${(set.daysOff || []).length ? html`<div class="table-wrap"><table class="table"><tbody>${[...set.daysOff].sort((a, b) => b.date.localeCompare(a.date)).map(x => html`<tr><td>${fmtDate(x.date, { withDow: true })}, ${x.date.slice(0, 4)}</td><td>${x.label}</td><td class="actions"><button class="icon-btn danger" data-action="delOff" data-date="${x.date}" aria-label="Remove ${x.label}">${icon('trash')}</button></td></tr>`)}</tbody></table></div>` : html`<p class="muted small">No days off recorded.</p>`}
       </section>
 
       <section class="card"><div class="card-head"><h2>${icon('history')} Edit history</h2></div>
@@ -70,8 +77,16 @@ export default function settingsView(el, ctx) {
       if (!(day > 0 && day <= 2400)) errs.push('Standard workday must be between 0 and 24 hours.');
       if (!(week > 0 && week <= 16800)) errs.push('Standard workweek must be a positive number of hours.');
       if (errs.length) return showErrors(f, errs);
-      store.updateSettings({ theme: d.theme, defaultPlatform: d.defaultPlatform, standardDayCH: day, standardWeekCH: week, weekEndDow: Number(d.weekEndDow), workDays: [0, 1, 2, 3, 4, 5, 6].filter(i => d[`wd${i}`]) });
+      store.updateSettings({ theme: d.theme, defaultPlatform: d.defaultPlatform, standardDayCH: day, standardWeekCH: week, weekEndDow: Number(d.weekEndDow), startDate: d.startDate || '', workDays: [0, 1, 2, 3, 4, 5, 6].filter(i => d[`wd${i}`]) });
       toast('Preferences saved.');
+    });
+    el.querySelector('#off-form').addEventListener('submit', ev => {
+      ev.preventDefault();
+      const f = ev.target; const date = f.elements.date.value; const label = f.elements.label.value.trim() || 'Day off';
+      if (!isISODate(date)) return toast('Pick a date.', { type: 'error' });
+      const list = (store.state.settings.daysOff || []).filter(x => x.date !== date);
+      store.updateSettings({ daysOff: [...list, { date, label }] });
+      toast(`${fmtDate(date, { withDow: true })} added as ${label}.`); draw();
     });
     el.querySelector('#restore').addEventListener('change', async e => {
       const file = e.target.files[0]; if (!file) return;
@@ -111,6 +126,7 @@ export default function settingsView(el, ctx) {
       else if (ch.before && store.get('entries', ch.id)) { store.saveEntry({ ...ch.before }, { allowDuplicate: true }); toast('Previous values restored.'); }
       draw();
     },
+    delOff: b => { store.updateSettings({ daysOff: (store.state.settings.daysOff || []).filter(x => x.date !== b.dataset.date) }); toast('Day off removed.'); draw(); },
     loadSample: () => { loadSampleData(store); draw(); },
     removeSample: async () => { if (await confirmDialog({ title: 'Remove sample data?', message: 'All records marked Sample will be removed. Your real data is not affected.', confirmLabel: 'Remove' })) { store.removeSampleData(); toast('Sample data removed.'); draw(); } },
     erase: async () => {

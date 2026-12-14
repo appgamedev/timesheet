@@ -62,23 +62,31 @@ export function weekSummary(entries, we, settings) {
   const days = weekDays(we).map(date => {
     const list = entriesOn(entries, date);
     const totalCH = sumCH(list.map(e => e.hoursCH));
-    const isWorkDay = settings.workDays.includes(dow(date));
+    const dayOff = (settings.daysOff || []).find(x => x.date === date) || null;
+    const beforeStart = !!settings.startDate && date < settings.startDate;
+    const isWorkDay = settings.workDays.includes(dow(date)) && !dayOff && !beforeStart;
+    const scheduledOff = settings.workDays.includes(dow(date)) && (!!dayOff || beforeStart);
     const status = dayStatus(totalCH, list.length, settings.standardDayCH);
     const issues = [];
     if (!list.length && isWorkDay) issues.push('missing');
     if (list.length && totalCH < settings.standardDayCH) issues.push('under');
     if (list.length && totalCH > settings.standardDayCH) issues.push('over');
-    return { date, entries: list, totalCH, status, isWorkDay, issues, tracker: dailyTrackerTotal(list) };
+    return { date, entries: list, totalCH, status, isWorkDay, dayOff, beforeStart, scheduledOff, issues, tracker: dailyTrackerTotal(list) };
   });
   const all = days.flatMap(d => d.entries);
   const totalCH = sumCH(days.map(d => d.totalCH));
+  // Expected hours drop by one standard day for each day off / day before the start date.
+  const offCount = days.filter(d => d.scheduledOff && !d.entries.length).length;
+  const expectedCH = Math.max(0, settings.standardWeekCH - offCount * settings.standardDayCH);
   return {
+    expectedCH,
+    offDays: days.filter(d => d.scheduledOff),
     we,
     days,
     entries: all,
     totalCH,
-    remainingCH: Math.max(0, settings.standardWeekCH - totalCH),
-    overCH: Math.max(0, totalCH - settings.standardWeekCH),
+    remainingCH: Math.max(0, expectedCH - totalCH),
+    overCH: Math.max(0, totalCH - expectedCH),
     circuitIds: [...new Set(all.map(e => e.circuitId))],
     tracker: dailyTrackerTotal(all),
     missingDays: days.filter(d => d.issues.includes('missing')).map(d => d.date),

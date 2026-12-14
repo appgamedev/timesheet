@@ -19,9 +19,11 @@ export default function calendarView(el, ctx) {
       const st = dayStatus(info?.hoursCH || 0, info?.count || 0, set.standardDayCH);
       const label = st === 'none' ? 'No entries' : st === 'under' ? 'Under' : st === 'exact' ? 'Complete' : 'Over';
       const list = mode === 'week' ? entriesOn(s.entries, d) : [];
+      const off = (set.daysOff || []).find(x => x.date === d);
       return html`<button class="cal-day st-${st} ${out ? 'out' : ''} ${d === today ? 'today' : ''}" data-action="open" data-date="${d}" aria-label="${fmtDate(d, { long: true })}: ${info ? fmtH(info.hoursCH) + ' hours, ' + info.circuits.size + ' circuits' : 'no entries'}">
         <span class="cal-num">${Number(d.slice(8))}</span>
         ${info ? html`<span class="cal-hours">${fmtH(info.hoursCH)}</span><span class="cal-meta">${info.circuits.size} circuit${info.circuits.size === 1 ? '' : 's'} · ${label}</span>` : ''}
+        ${off ? html`<span class="cal-off" title="${off.label}">${off.label}</span>` : ''}
         ${list.map(e => html`<span class="cal-entry"><span>${circuitById(s, e.circuitId)?.name}</span><b class="tabnum">${fmtH(e.hoursCH)}</b></span>`)}
       </button>`;
     };
