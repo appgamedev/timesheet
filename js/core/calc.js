@@ -163,6 +163,8 @@ export function circuitStats(circuit, entries, productivity) {
     images: prod.length ? images : (circuit.imagesTotal ?? null),
     reviewCH,
     iph: prod.length ? imagesPerHour(images, reviewCH) : null,
+    // Without review-time records, images per hour WORKED (timesheet hours) – a different measure, labelled as such.
+    iphWorked: circuit.imagesTotal != null ? imagesPerHour(circuit.imagesTotal, sumCH(list.map(e => e.hoursCH))) : null,
     tracker: circuitTracker(circuit, entries),
   };
 }

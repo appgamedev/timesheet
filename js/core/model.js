@@ -108,7 +108,10 @@ export function makeCircuit(fields = {}) {
     trackerCumCH: fields.trackerCumCH ?? null,
     trackerCumStatus: fields.trackerCumStatus || 'missing',
     trackerCumAsOf: fields.trackerCumAsOf || '',
-    imagesTotal: fields.imagesTotal ?? null, // optional manual override
+    imagesTotal: fields.imagesTotal ?? null, // images on the circuit (from the platform)
+    inspectionId: String(fields.inspectionId ?? '').trim(), // platform inspection ID, e.g. ECC-00000542
+    findings: fields.findings ?? null,     // findings count from the platform
+    tier1: fields.tier1 ?? null,           // Tier 1 findings count
     sample: !!fields.sample,
     createdAt: now,
     updatedAt: now,

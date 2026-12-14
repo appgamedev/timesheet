@@ -210,7 +210,10 @@ export function openCircuitForm(store, c = {}, onSaved) {
         <label class="field">Cumulative tracker hours<input name="trackerCum" inputmode="decimal" value="${c.trackerCumCH != null ? fmtH(c.trackerCumCH) : ''}" placeholder="Circuit total from platform"><span class="hint">Whole-circuit total. Never added per day.</span></label>
         <label class="field">Cumulative value as of<input type="date" name="trackerCumAsOf" value="${c.trackerCumAsOf || ''}"></label>
         <label class="field">If no cumulative value<select name="trackerCumStatus">${options([{ value: 'missing', label: 'Not recorded' }, { value: 'pending', label: 'Pending' }, { value: 'unavailable', label: 'No tracker hours' }], c.trackerCumStatus === 'recorded' ? 'missing' : (c.trackerCumStatus || 'missing'))}</select></label>
-        <label class="field">Total images reviewed<input name="imagesTotal" inputmode="numeric" value="${c.imagesTotal ?? ''}" placeholder="Optional"><span class="hint">Used only if no productivity records exist</span></label>
+        <label class="field">Inspection ID<input name="inspectionId" value="${c.inspectionId || ''}" placeholder="e.g. ECC-00000542" autocomplete="off"></label>
+        <label class="field">Images (platform progress)<input name="imagesTotal" inputmode="numeric" value="${c.imagesTotal ?? ''}" placeholder="e.g. 5210"></label>
+        <label class="field">Findings<input name="findings" inputmode="numeric" value="${c.findings ?? ''}"></label>
+        <label class="field">Tier 1 findings<input name="tier1" inputmode="numeric" value="${c.tier1 ?? ''}"></label>
         <label class="field span-all">Notes<textarea name="notes" rows="2">${c.notes || ''}</textarea></label>
       </div>
       <datalist id="project-list">${[...new Set(store.state.circuits.map(x => x.project).filter(Boolean))].map(p => html`<option value="${p}">`)}</datalist>
@@ -222,14 +225,16 @@ export function openCircuitForm(store, c = {}, onSaved) {
         ev.preventDefault();
         const d = formData(form);
         const cum = toCH(d.trackerCum);
-        const imgs = d.imagesTotal.trim() === '' ? null : Number(d.imagesTotal);
-        if (imgs !== null && !(Number.isInteger(imgs) && imgs >= 0)) return showErrors(form, ['Total images must be a whole number.']);
+        const whole = v => v.trim() === '' ? null : Number(v.trim());
+        const imgs = whole(d.imagesTotal); const findings = whole(d.findings); const tier1 = whole(d.tier1);
+        const bad = [['Images', imgs], ['Findings', findings], ['Tier 1 findings', tier1]].filter(([, v]) => v !== null && !(Number.isInteger(v) && v >= 0)).map(([l]) => `${l} must be a whole number.`);
+        if (bad.length) return showErrors(form, bad);
         const res = store.saveCircuit({
           ...(editing ? { id: c.id } : {}),
           name: d.name.trim(), number: d.number, dop: d.dop, project: d.project.trim(), platform: d.platform,
           status: d.status, startDate: d.startDate, completionDate: d.completionDate, notes: d.notes,
           trackerCumCH: cum, trackerCumStatus: cum !== null && !Number.isNaN(cum) ? 'recorded' : d.trackerCumStatus,
-          trackerCumAsOf: d.trackerCumAsOf, imagesTotal: imgs,
+          trackerCumAsOf: d.trackerCumAsOf, imagesTotal: imgs, inspectionId: d.inspectionId.trim(), findings, tier1,
         });
         if (!res.ok) return showErrors(form, res.errors);
         close();
