@@ -22,6 +22,76 @@ export const FIELDS = [
 
 const norm = s => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
+/**
+ * Week given as a range, e.g. "10/31-11/06", "10/31/2026 – 11/06/2026" or
+ * "10/31 to 11/6". Returns the END date (week ending). Without a year, the year
+ * is taken from the row's own date (moving to next/previous year across New Year).
+ */
+export function parseWeekRange(text, rowDate) {
+  const m = /^\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:-|–|—|to)\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*$/i.exec(String(text ?? ''));
+  if (!m) return null;
+  const mo = +m[4]; const d = +m[5];
+  let y = m[6] ? +m[6] : null;
+  if (y !== null && y < 100) y += 2000;
+  if (y === null) {
+    if (!rowDate) return null;
+    y = +rowDate.slice(0, 4);
+    const rowMo = +rowDate.slice(5, 7);
+    if (rowMo === 12 && mo === 1) y += 1;
+    else if (rowMo === 1 && mo === 12) y -= 1;
+  }
+  return parseDateValue(`${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+}
+
+/**
+ * Look at the data under the mapped columns and correct common layouts:
+ * if the "Circuit" column holds only number codes (e.g. 0002914) and the
+ * "Project" column holds names, then Circuit = circuit number and
+ * Project = circuit name. Returns { map, notes }.
+ */
+export function refineMap(grid, headerRow, map) {
+  const notes = [];
+  const next = { ...map };
+  const values = col => grid.slice(headerRow + 1).map(r => String(r?.[col]?.t ?? '').trim()).filter(v => v && !/total/i.test(v));
+  const isCodes = col => { const v = values(col); return v.length > 0 && v.filter(x => /^\d{3,}$/.test(x)).length / v.length >= 0.9; };
+  if (next.circuit >= 0 && next.circuitNumber < 0 && isCodes(next.circuit)) {
+    const codeCol = next.circuit;
+    if (next.project >= 0 && !isCodes(next.project)) {
+      next.circuitNumber = codeCol;
+      next.circuit = next.project;
+      next.project = -1;
+      notes.push('The Circuit column holds circuit numbers and the Project column holds circuit names, so they have been mapped that way. Change the mapping below if that is wrong.');
+    } else {
+      next.circuitNumber = codeCol;
+      notes.push('The Circuit column holds number codes, so it is used as the circuit number (and as the name until you rename the circuit).');
+    }
+  }
+  return { map: next, notes };
+}
+
+/**
+ * Decide whether a tracker column holds daily values or a circuit total that
+ * is repeated on every row. If every circuit with several numeric values shows
+ * the same value on each row, the value is treated as a circuit total, so it
+ * is stored once rather than added once per day.
+ */
+export function detectTrackerMode(rows) {
+  const byCircuit = new Map();
+  for (const r of rows) {
+    if (r.action === 'skip' || r.trackerCH === null) continue;
+    const k = r.circuitNumber ? `n:${r.circuitNumber}` : `name:${normName(r.circuitName)}|${r.dop}`;
+    if (!byCircuit.has(k)) byCircuit.set(k, []);
+    byCircuit.get(k).push(r.trackerCH);
+  }
+  const multi = [...byCircuit.values()].filter(v => v.length > 1);
+  if (!multi.length) return { mode: 'daily', reason: null };
+  const repeated = multi.filter(v => v.every(x => x === v[0])).length;
+  if (repeated / multi.length >= 0.8) {
+    return { mode: 'cumulative', reason: `Tracker Hours repeats the same value on every row for ${repeated} of ${multi.length} circuits (e.g. one total copied onto each day), so it is treated as one total per circuit and not added day by day.` };
+  }
+  return { mode: 'daily', reason: null };
+}
+
 /** Find the header row within the first 15 rows. Returns index or -1. */
 export function detectHeaderRow(grid) {
   let best = -1; let bestScore = 0;
@@ -117,7 +187,7 @@ export function interpretRows(grid, headerRow, map, state, options = {}) {
     if (out.date) out.weComputed = weekEnding(out.date, endDow);
     if (map.we >= 0 && raw.we) {
       const weCell = get('we');
-      out.weOriginal = parseDateValue(weCell.v ?? weCell.t) || parseDateValue(weCell.t);
+      out.weOriginal = parseDateValue(weCell.v ?? weCell.t) || parseDateValue(weCell.t) || parseWeekRange(raw.we, out.date);
       if (!out.weOriginal) out.issues.push({ level: 'warn', msg: `WE value "${raw.we}" is not a date (kept as note)` });
       else if (out.weComputed && out.weOriginal !== out.weComputed) out.issues.push({ level: 'warn', msg: `WE in file is ${out.weOriginal}; date falls in week ending ${out.weComputed}. Grouped by date.` });
     }
@@ -249,14 +319,14 @@ export function buildChanges(rows, state, { trackerMode = 'daily', batchId, defa
       const prev = cumulative.get(c.id);
       if (!prev || row.date >= prev.date) cumulative.set(c.id, { date: row.date, ch: row.trackerCH });
     }
+    if (trackerMode === 'cumulative' && row.trackerCH === null && ['pending', 'unavailable'].includes(row.trackerStatus) && !cumulative.has(c.id)) {
+      patch(c, { trackerCumStatus: row.trackerStatus });
+    }
 
     if (row.action === 'note-only') {
       if (row.notes.length) {
         const prevNotes = current.notes ? current.notes + '\n' : '';
         patch(c, { notes: `${prevNotes}${row.date || ''} ${row.notes.join('; ')}`.trim() });
-      }
-      if (trackerMode === 'cumulative' && row.trackerStatus !== 'missing' && row.trackerStatus !== 'recorded' && !cumulative.has(c.id)) {
-        patch(c, { trackerCumStatus: row.trackerStatus });
       }
       continue;
     }
@@ -267,7 +337,7 @@ export function buildChanges(rows, state, { trackerMode = 'daily', batchId, defa
       circuitId: c.id,
       hoursCH: row.hoursCH,
       trackerCH: daily ? row.trackerCH : null,
-      trackerStatus: daily ? row.trackerStatus : (row.trackerCH !== null ? 'missing' : row.trackerStatus),
+      trackerStatus: daily ? row.trackerStatus : (row.trackerCH !== null ? 'circuit' : row.trackerStatus),
       projectStatus: row.status,
       platform: row.platform || c.platform || defaultPlatform,
       notes: row.notes.join('; '),

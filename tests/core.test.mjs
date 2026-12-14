@@ -290,3 +290,46 @@ test('timer splits across midnight', () => {
   assert.equal(by['2026-12-07'], 30 * 60000);
   assert.equal(by['2026-12-08'], 30 * 60000);
 });
+
+// Fieldglass "Daily Allocations" layout: Project = circuit name, Circuit = circuit
+// number, WE = "MM/DD-MM/DD" range, Tracker Hours = circuit total repeated per row.
+// (Synthetic values in the same format – no real records in the repo.)
+import { refineMap, detectTrackerMode, parseWeekRange } from '../js/core/importer.js';
+test('Fieldglass daily-allocation layout', () => {
+  const csv = [
+    'Date,WE,Project,Circuit,DOP,Hours,Tracker Hours',
+    '11/30/2026,11/28-12/04,Alpha Road,0000305,DOP0000001,0.97,1.63',
+    '11/30/2026,11/28-12/04,Alpha,0000309,DOP0000002,7.03,No tracker hours',
+    '12/01/2026,11/28-12/04,Alpha Road,0000305,DOP0000001,0.97,1.63',
+    '12/01/2026,11/28-12/04,Alpha,0000309,DOP0000002,7.03,No tracker hours',
+    '12/02/2026,11/28-12/04,Beta,7432903,DOP0000003,8,Started',
+    '12/03/2026,11/28-12/04,Gamma,7432902,DOP0000004,4,2.5',
+    '12/04/2026,11/28-12/04,Gamma,7432902,DOP0000004,4,2.5',
+  ].join('\n');
+  const grid = parseCSV(csv);
+  const { map, notes } = refineMap(grid, 0, autoMap(grid[0]));
+  assert.equal(map.circuitNumber, 3);
+  assert.equal(map.circuit, 2);
+  assert.equal(map.project, -1);
+  assert.equal(notes.length, 1);
+  const store = new Store(memoryPersistence());
+  let rows = interpretRows(grid, 0, map, store.state, {});
+  assert.ok(!rows.some(r => r.issues.some(i => /WE/.test(i.msg))), 'WE ranges understood');
+  const t = detectTrackerMode(rows);
+  assert.equal(t.mode, 'cumulative');
+  rows = interpretRows(grid, 0, map, store.state, { trackerMode: 'cumulative' });
+  const ch = buildChanges(rows, store.state, { trackerMode: 'cumulative', batchId: 'f' });
+  store.applyImport(ch, { id: 'f', fileName: 'fg.csv' });
+  const s = store.state;
+  const by = n => s.circuits.find(c => c.number === n);
+  assert.equal(s.circuits.length, 4);
+  assert.equal(by('0000305').name, 'Alpha Road');
+  assert.equal(by('0000309').name, 'Alpha');
+  assert.equal(by('0000305').trackerCumCH, 163);           // once, not 1.63 x 2
+  assert.equal(circuitTracker(by('0000305'), s.entries).trackerCH, 163);
+  assert.equal(by('0000309').trackerCumCH, null);
+  assert.equal(by('0000309').trackerCumStatus, 'unavailable');
+  assert.equal(by('7432903').status, 'In Progress');
+  assert.equal(weekSummary(s.entries, '2026-12-04', S).totalCH, 3200);
+  assert.equal(parseWeekRange('12/26-01/01', '2026-12-30'), '2027-01-01');
+});

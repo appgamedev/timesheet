@@ -15,6 +15,7 @@ export function trackerCell(e) {
   const st = e.trackerStatus;
   if (st === 'pending') return html`<span class="badge amber">Pending</span>`;
   if (st === 'unavailable') return html`<span class="badge">None</span>`;
+  if (st === 'circuit') return html`<span class="badge blue" title="Tracker hours for this circuit are stored once as a circuit total (see Circuits)">Circuit total</span>`;
   return html`<span class="muted">—</span>`;
 }
 
@@ -87,7 +88,7 @@ export function entryFormHTML(state, e = {}, { afterHours = '' } = {}) {
       <label class="field">Daily tracker hours<input name="tracker" inputmode="decimal" placeholder="Leave blank if unknown" value="${e.trackerCH != null ? fmtH(e.trackerCH) : ''}" autocomplete="off">
         <span class="hint">This day only. Circuit totals go on the circuit.</span></label>
       <label class="field">If no tracker value
-        <select name="trackerStatus">${options([{ value: 'missing', label: 'Not recorded yet' }, { value: 'pending', label: 'Pending' }, { value: 'unavailable', label: 'No tracker hours' }], e.trackerStatus === 'recorded' ? 'missing' : (e.trackerStatus || 'missing'))}</select></label>
+        <select name="trackerStatus">${options([{ value: 'missing', label: 'Not recorded yet' }, { value: 'pending', label: 'Pending' }, { value: 'unavailable', label: 'No tracker hours' }, { value: 'circuit', label: 'Kept as circuit total' }], e.trackerStatus === 'recorded' ? 'missing' : (e.trackerStatus || 'missing'))}</select></label>
       <label class="field">Platform<select name="platform">${options(PLATFORMS, e.platform || c?.platform || state.settings.defaultPlatform, { placeholder: '—' })}</select></label>
       <label class="field">Circuit status<select name="projectStatus">${options(CIRCUIT_STATUSES, e.projectStatus || '', { placeholder: 'No change' })}</select></label>
       <label class="field span-all">Notes<textarea name="notes" rows="2">${e.notes || ''}</textarea></label>

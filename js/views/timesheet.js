@@ -40,7 +40,7 @@ export default function timesheetView(el, ctx) {
       <div class="grid grid-4 stat-grid no-print" style="margin-bottom:16px">
         <div class="card"><div class="stat-label">Weekly total</div><div class="stat-value">${fmtH(w.totalCH)}<small> h</small></div><div class="stat-sub">Standard ${fmtH(set.standardWeekCH)} h</div></div>
         <div class="card"><div class="stat-label">${w.overCH ? 'Over standard' : 'Remaining to standard'}</div><div class="stat-value">${fmtH(w.overCH || w.remainingCH)}<small> h</small></div><div class="stat-sub">${w.circuitIds.length} circuit${w.circuitIds.length === 1 ? '' : 's'} · ${w.entries.length} entr${w.entries.length === 1 ? 'y' : 'ies'}</div></div>
-        <div class="card"><div class="stat-label">Tracker hours (daily values)</div><div class="stat-value">${fmtH(w.tracker.ch)}<small> h</small></div><div class="stat-sub">${w.tracker.recorded} recorded · ${w.tracker.pending} pending · ${w.tracker.unavailable} none · ${w.tracker.missing} blank</div></div>
+        <div class="card"><div class="stat-label">Tracker hours (daily values)</div><div class="stat-value">${fmtH(w.tracker.ch)}<small> h</small></div><div class="stat-sub">${w.tracker.recorded} recorded · ${w.tracker.pending} pending · ${w.tracker.unavailable} none · ${w.tracker.missing} blank${w.tracker.circuit ? ` · ${w.tracker.circuit} as circuit total` : ''}</div></div>
         <div class="card"><div class="stat-label">Items to review</div><div class="stat-value">${issues.length}</div><div class="stat-sub">${issues.length ? 'See list below' : 'Nothing flagged'}</div></div>
       </div>
 
@@ -62,7 +62,7 @@ export default function timesheetView(el, ctx) {
                 <td class="cell-title" data-label="Circuit">${c?.name || '(deleted)'}${sampleBadge(e)}${e.source === 'timer' ? html` <span class="badge blue">Timer</span>` : ''}${flagged ? html` <span class="row-flag" title="${e.flags.join('\n')}">${icon('warn')}</span>` : ''}</td>
                 <td class="mono" data-label="Circuit #">${c?.number || '—'}</td><td class="mono" data-label="DOP">${c?.dop || '—'}</td>
                 <td class="num" data-label="Hours"><input class="inline-hours" data-field="hours" data-id="${e.id}" data-key="h_${e.id}" value="${fmtH(e.hoursCH)}" inputmode="decimal" aria-label="Hours for ${c?.name} on ${fmtDate(e.date)}"></td>
-                <td class="num" data-label="Tracker"><input class="inline-hours" data-field="tracker" data-id="${e.id}" data-key="t_${e.id}" value="${e.trackerCH != null ? fmtH(e.trackerCH) : ''}" placeholder="${e.trackerStatus === 'pending' ? 'pending' : e.trackerStatus === 'unavailable' ? 'none' : '—'}" inputmode="decimal" aria-label="Tracker hours for ${c?.name} on ${fmtDate(e.date)}"></td>
+                <td class="num" data-label="Tracker"><input class="inline-hours" data-field="tracker" data-id="${e.id}" data-key="t_${e.id}" value="${e.trackerCH != null ? fmtH(e.trackerCH) : ''}" placeholder="${e.trackerStatus === 'pending' ? 'pending' : e.trackerStatus === 'unavailable' ? 'none' : e.trackerStatus === 'circuit' ? 'circuit total' : '—'}" inputmode="decimal" aria-label="Tracker hours for ${c?.name} on ${fmtDate(e.date)}"></td>
                 <td class="hide-m"></td>
                 <td class="actions no-print"><button class="icon-btn" data-action="edit" data-id="${e.id}" aria-label="Edit entry">${icon('edit')}</button><button class="icon-btn danger" data-action="del" data-id="${e.id}" aria-label="Delete entry">${icon('trash')}</button></td></tr>`;
             });
@@ -167,7 +167,7 @@ export function timesheetSpecs(s, we) {
   for (const d of w.days) {
     d.entries.forEach((e, i) => {
       const c = circuitById(s, e.circuitId);
-      rows.push({ date: e.date, we, project: c?.project || '', circuit: c?.name || '', number: c?.number || '', dop: c?.dop || '', hours: e.hoursCH, tracker: e.trackerCH, trackerStatus: e.trackerCH != null ? '' : e.trackerStatus === 'missing' ? '' : e.trackerStatus, platform: e.platform || c?.platform || '', dayTotal: i === d.entries.length - 1 ? d.totalCH : null, notes: e.notes || '' });
+      rows.push({ date: e.date, we, project: c?.project || '', circuit: c?.name || '', number: c?.number || '', dop: c?.dop || '', hours: e.hoursCH, tracker: e.trackerCH, trackerStatus: e.trackerCH != null ? '' : e.trackerStatus === 'missing' ? '' : e.trackerStatus === 'circuit' ? 'circuit total' : e.trackerStatus, platform: e.platform || c?.platform || '', dayTotal: i === d.entries.length - 1 ? d.totalCH : null, notes: e.notes || '' });
     });
   }
   const totals = { date: null, circuit: 'Weekly Total', hours: w.totalCH, tracker: w.tracker.ch, dayTotal: w.totalCH, notes: w.tracker.total && !w.tracker.complete ? 'Tracker total covers recorded values only' : '' };

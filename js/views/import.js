@@ -1,13 +1,13 @@
 import { html, icon, setHTML, onActions, toast, options, confirmDialog, esc } from '../ui/dom.js';
 import { fmtH } from '../core/hours.js';
 import { fmtUS, fmtDate, weekEnding, fmtWeek } from '../core/dates.js';
-import { FIELDS, detectHeaderRow, autoMap, interpretRows, buildChanges, fingerprint, rowHasErrors } from '../core/importer.js';
+import { FIELDS, detectHeaderRow, autoMap, refineMap, detectTrackerMode, interpretRows, buildChanges, fingerprint, rowHasErrors } from '../core/importer.js';
 import { readWorkbook, readCSVText } from '../core/excel.js';
 import { PLATFORMS, newId, circuitLabel } from '../core/model.js';
 
 export default function importView(el, ctx) {
   const { store } = ctx;
-  const st = { file: null, sheets: [], sheetIdx: 0, headerRow: 0, map: {}, trackerMode: 'daily', platform: store.state.settings.defaultPlatform, overrides: new Map(), rows: [], fp: null, result: null };
+  const st = { file: null, sheets: [], sheetIdx: 0, headerRow: 0, map: {}, trackerMode: 'daily', platform: store.state.settings.defaultPlatform, overrides: new Map(), rows: [], fp: null, result: null, autoNotes: [] };
 
   const grid = () => st.sheets[st.sheetIdx]?.grid || [];
 
@@ -24,9 +24,18 @@ export default function importView(el, ctx) {
     st.sheetIdx = i; st.overrides = new Map();
     const hr = detectHeaderRow(grid());
     st.headerRow = hr >= 0 ? hr : 0;
-    st.map = autoMap(grid()[st.headerRow] || []);
     st.fp = `${st.file.name}|${st.sheets[i].name}|${fingerprint(grid())}`;
+    autoSetup();
+  };
+
+  // Map columns from headers, then check the data for known layouts and repeated tracker totals.
+  const autoSetup = () => {
+    const r = refineMap(grid(), st.headerRow, autoMap(grid()[st.headerRow] || []));
+    st.map = r.map; st.autoNotes = [...r.notes];
+    st.trackerMode = 'daily';
     analyse();
+    const t = detectTrackerMode(st.rows);
+    if (t.mode === 'cumulative') { st.trackerMode = 'cumulative'; st.autoNotes.push(t.reason); analyse(); }
   };
 
   const draw = () => {
@@ -64,6 +73,7 @@ export default function importView(el, ctx) {
     setHTML(el, html`
       ${st.result ? html`<div class="banner">${icon('check')}<div><b>Imported ${st.result.entries} entries and ${st.result.circuits} new circuits from ${st.result.sheet}.</b> ${st.result.weeks.length ? html`Weeks updated: ${st.result.weeks.map(w => html`<a href="#/timesheet?we=${w}">${fmtWeek(w)}</a>`).reduce((a, b) => html`${a}, ${b}`)}.` : ''} You can import another sheet below, or <button class="btn btn-sm" data-action="undo" data-id="${st.result.batchId}">Undo this import</button></div></div>` : ''}
       ${seenBefore ? html`<div class="banner warn">${icon('warn')}<div><b>This sheet was already imported</b> on ${new Date(seenBefore.importedAt).toLocaleString()}. Rows already in CircuitTrack are marked as duplicates and skipped.</div></div>` : ''}
+      ${st.autoNotes.length ? html`<div class="banner">${icon('info')}<div><b>Adjusted automatically for this file</b><ul style="margin:6px 0 0;padding-left:18px">${st.autoNotes.map(n => html`<li>${n}</li>`)}</ul></div></div>` : ''}
       <section class="card" style="margin-bottom:16px">
         <div class="card-head"><h2>${icon('table')} ${st.file.name}</h2><button class="btn btn-subtle" data-action="reset">${icon('x')} Choose another file</button></div>
         <div class="form-grid">
@@ -99,7 +109,7 @@ export default function importView(el, ctx) {
 
     const sheetSel = el.querySelector('#sheet');
     if (sheetSel) sheetSel.onchange = e => { selectSheet(Number(e.target.value)); st.result = null; draw(); };
-    el.querySelector('#hdr').onchange = e => { const n = Number(e.target.value) - 1; if (n >= 0 && n < g.length) { st.headerRow = n; st.map = autoMap(g[n] || []); analyse(); draw(); } };
+    el.querySelector('#hdr').onchange = e => { const n = Number(e.target.value) - 1; if (n >= 0 && n < g.length) { st.headerRow = n; autoSetup(); draw(); } };
     el.querySelector('#tmode').onchange = e => { st.trackerMode = e.target.value; analyse(); draw(); };
     el.querySelector('#plat').onchange = e => { st.platform = e.target.value; analyse(); draw(); };
     el.querySelectorAll('[data-map]').forEach(sel => { sel.onchange = () => { st.map[sel.dataset.map] = sel.value === '' ? -1 : Number(sel.value); analyse(); draw(); }; });

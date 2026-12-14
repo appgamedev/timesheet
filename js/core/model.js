@@ -13,8 +13,9 @@ export const PLATFORMS = ['Limitless', 'Gridzly', 'Other'];
  *  pending     – will be available later
  *  unavailable – the platform has no tracker hours for this work
  *  missing     – nothing recorded (default)
+ *  circuit     – tracker hours are kept as one total on the circuit, not per day
  */
-export const TRACKER_STATUSES = ['recorded', 'pending', 'unavailable', 'missing'];
+export const TRACKER_STATUSES = ['recorded', 'pending', 'unavailable', 'missing', 'circuit'];
 
 export const DEFAULT_SETTINGS = {
   theme: 'system',            // 'light' | 'dark' | 'system'

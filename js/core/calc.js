@@ -41,13 +41,14 @@ export function dayStatus(totalCH, count, standardCH = 800) {
  * ch is null when no entry has a recorded value. Missing is never zero.
  */
 export function dailyTrackerTotal(entries) {
-  const r = { ch: null, recorded: 0, pending: 0, unavailable: 0, missing: 0, total: entries.length };
+  const r = { ch: null, recorded: 0, pending: 0, unavailable: 0, missing: 0, circuit: 0, total: entries.length };
   for (const e of entries) {
     if (e.trackerCH !== null && e.trackerCH !== undefined) {
       r.ch = (r.ch ?? 0) + e.trackerCH;
       r.recorded++;
     } else if (e.trackerStatus === 'pending') r.pending++;
     else if (e.trackerStatus === 'unavailable') r.unavailable++;
+    else if (e.trackerStatus === 'circuit') r.circuit++;
     else r.missing++;
   }
   r.complete = r.total > 0 && r.recorded === r.total;
