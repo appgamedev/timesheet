@@ -112,6 +112,7 @@ export function makeCircuit(fields = {}) {
     inspectionId: String(fields.inspectionId ?? '').trim(), // platform inspection ID, e.g. ECC-00000542
     findings: fields.findings ?? null,     // findings count from the platform
     tier1: fields.tier1 ?? null,           // Tier 1 findings count
+    iph: fields.iph ?? null,               // images per hour as entered (e.g. from the platform)
     sample: !!fields.sample,
     createdAt: now,
     updatedAt: now,

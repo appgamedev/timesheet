@@ -214,6 +214,7 @@ export function openCircuitForm(store, c = {}, onSaved) {
         <label class="field">Findings<input name="findings" inputmode="numeric" pattern="[0-9]*" value="${c.findings ?? ''}" autocomplete="off"></label>
         <label class="field">Tier 1<input name="tier1" inputmode="numeric" pattern="[0-9]*" value="${c.tier1 ?? ''}" autocomplete="off"></label>
         <label class="field">Images<input name="imagesTotal" inputmode="numeric" pattern="[0-9]*" value="${c.imagesTotal ?? ''}" autocomplete="off"></label>
+        <label class="field">Img/h<input name="iph" inputmode="decimal" value="${c.iph ?? ''}" autocomplete="off" placeholder="e.g. 378"><span class="hint">Images per hour. Leave blank to calculate it.</span></label>
       </div>
       <div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">${icon('check')} Save circuit</button></div>
     </form>`,
@@ -266,6 +267,12 @@ export function readCircuitForm(d, prev = {}) {
   const findings = whole('Findings', d.findings);
   const tier1 = whole('Tier 1', d.tier1);
   const imagesTotal = whole('Images', d.imagesTotal);
+  const iRaw = String(d.iph ?? '').trim();
+  let iph = null;
+  if (iRaw !== '' && iRaw !== '-' && iRaw !== '—') {
+    if (/^\d+(\.\d{1,2})?$/.test(iRaw)) iph = Number(iRaw);
+    else errors.push('Img/h must be a number, e.g. 378 or 378.5 (or leave it blank).');
+  }
   if (!PLATFORMS.includes(d.platform)) errors.push('Choose a platform.');
   if (!CIRCUIT_STATUSES.includes(d.status)) errors.push('Choose a status.');
   if (d.startDate && d.completionDate && d.completionDate < d.startDate) errors.push('Completed date is before the start date.');
@@ -277,7 +284,7 @@ export function readCircuitForm(d, prev = {}) {
       startDate: d.startDate || '', completionDate: d.completionDate || '',
       trackerCumCH: recorded ? trackerCumCH : null,
       trackerCumStatus: recorded ? 'recorded' : (prev.trackerCumStatus && prev.trackerCumStatus !== 'recorded' ? prev.trackerCumStatus : 'missing'),
-      findings, tier1, imagesTotal,
+      findings, tier1, imagesTotal, iph,
     },
   };
 }

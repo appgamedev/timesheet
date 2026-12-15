@@ -27,7 +27,7 @@ export default function circuitsView(el, ctx) {
         <label class="check"><input type="checkbox" id="f-arch" ${f.archived ? 'checked' : ''}> Show archived</label>
       </div>
       <div id="tbl"></div>
-      <p class="small muted" style="margin-top:10px">Circuit numbers are text: 0000305 and 0000309 are always separate circuits. Tracker: <b>cum.</b> = circuit-level cumulative value, <b>daily</b> = sum of daily values, <b>partial</b> = some days missing (compared on those days only). Img/h with * = platform images ÷ timesheet hours, used when there are no review-time records.</p>
+      <p class="small muted" style="margin-top:10px">Circuit numbers are text: 0000305 and 0000309 are always separate circuits. Tracker: <b>cum.</b> = circuit-level cumulative value, <b>daily</b> = sum of daily values, <b>partial</b> = some days missing (compared on those days only). Img/h: your entered value; with * = calculated as images ÷ timesheet hours when none is entered.</p>
     </section>`);
 
     dataTable(el.querySelector('#tbl'), {
@@ -47,7 +47,7 @@ export default function circuitsView(el, ctx) {
         { key: 'findings', label: 'Findings', align: 'right', sort: r => r.c.findings, render: r => r.c.findings ?? '—' },
         { key: 'tier1', label: 'Tier 1', align: 'right', sort: r => r.c.tier1, render: r => r.c.tier1 ? html`<span class="badge red">${r.c.tier1}</span>` : (r.c.tier1 === 0 ? '0' : '—') },
         { key: 'images', hideMobile: true, label: 'Images', align: 'right', sort: r => r.st.images, render: r => r.st.images ?? '—' },
-        { key: 'iph', label: 'Img/h', align: 'right', sort: r => r.st.iph ?? r.st.iphWorked, render: r => r.st.iph !== null ? r.st.iph.toFixed(1) : r.st.iphWorked !== null ? html`<span title="Images ÷ timesheet hours (no review-time records)">${r.st.iphWorked.toFixed(0)}<span class="small muted">*</span></span>` : '—' },
+        { key: 'iph', label: 'Img/h', align: 'right', sort: r => r.c.iph ?? r.st.iph ?? r.st.iphWorked, render: r => r.c.iph != null ? fmtIph(r.c.iph) : r.st.iph !== null ? r.st.iph.toFixed(1) : r.st.iphWorked !== null ? html`<span title="Images ÷ timesheet hours (no review-time records)">${r.st.iphWorked.toFixed(0)}<span class="small muted">*</span></span>` : '—' },
         { key: 'act', label: '', cls: 'actions', render: r => html`<button class="icon-btn" data-action="edit" data-id="${r.c.id}" aria-label="Edit ${r.c.name}">${icon('edit')}</button><button class="icon-btn" data-action="archive" data-id="${r.c.id}" aria-label="${r.c.archived ? 'Unarchive' : 'Archive'} ${r.c.name}" title="${r.c.archived ? 'Unarchive' : 'Archive'}">${icon('archive')}</button><button class="icon-btn danger" data-action="del" data-id="${r.c.id}" aria-label="Delete ${r.c.name}">${icon('trash')}</button>` },
       ],
     });
@@ -90,7 +90,7 @@ function circuitDetail(store, id, after) {
         <div><div class="stat-label">Actual hours</div><div class="stat-value">${fmtH(st.actualCH)}</div><div class="stat-sub">${st.daysWorked} day(s) worked</div></div>
         <div><div class="stat-label">Tracker hours</div><div class="stat-value">${fmtH(st.tracker.trackerCH)}</div><div class="stat-sub">${st.tracker.note}</div></div>
         <div><div class="stat-label">Difference</div><div class="stat-value" style="font-size:22px">${diffCell(st.tracker.diffCH, st.tracker.diffPct)}</div><div class="stat-sub">Tracker − actual (compared)</div></div>
-        <div><div class="stat-label">Images / hour</div><div class="stat-value">${st.iph !== null ? st.iph.toFixed(1) : st.iphWorked !== null ? st.iphWorked.toFixed(0) : '—'}</div><div class="stat-sub">${(st.images ?? 0).toLocaleString()} images${st.iph === null && st.iphWorked !== null ? ' ÷ hours worked' : ''}</div></div>
+        <div><div class="stat-label">Images / hour</div><div class="stat-value">${c.iph != null ? fmtIph(c.iph) : st.iph !== null ? st.iph.toFixed(1) : st.iphWorked !== null ? st.iphWorked.toFixed(0) : '—'}</div><div class="stat-sub">${(st.images ?? 0).toLocaleString()} images${c.iph != null ? ' · entered' : st.iph === null && st.iphWorked !== null ? ' ÷ hours worked' : ''}</div></div>
       </div>
       <dl class="dl" style="margin-bottom:14px">${c.inspectionId ? html`<dt>Inspection</dt><dd class="mono">${c.inspectionId}</dd>` : ''}<dt>Findings</dt><dd>${c.findings ?? '—'}${c.tier1 ? html` · <span class="badge red">${c.tier1} Tier 1</span>` : ''}</dd><dt>Project</dt><dd>${c.project || '—'}</dd><dt>DOP</dt><dd>${c.dop || '—'}</dd><dt>Platform</dt><dd>${c.platform || '—'}</dd><dt>Status</dt><dd>${statusBadge(c.status)}</dd>
         <dt>Start / completion</dt><dd>${c.startDate ? fmtDate(c.startDate) : '—'} → ${c.completionDate ? fmtDate(c.completionDate) : '—'}</dd><dt>Notes</dt><dd style="white-space:pre-line;font-weight:400">${c.notes || '—'}</dd></dl>
@@ -105,3 +105,5 @@ function circuitDetail(store, id, after) {
     },
   });
 }
+
+const fmtIph = v => (Number.isInteger(v) ? String(v) : v.toFixed(1).replace(/\.0$/, ''));
