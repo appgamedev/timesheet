@@ -33,7 +33,7 @@ export default function circuitsView(el, ctx) {
     dataTable(el.querySelector('#tbl'), {
       rows: rowsFor(),
       searchText: r => `${r.c.name} ${r.c.number} ${r.c.dop} ${r.c.project} ${r.c.platform} ${r.c.notes}`,
-      initialSort: { key: 'last', dir: 'desc' },
+      initialSort: { key: 'done', dir: 'desc' },
       empty: s.circuits.length ? 'No circuits match the filters.' : 'No circuits yet. Add one, or import your spreadsheet.',
       columns: [
         { key: 'name', title: true, label: 'Circuit', sort: r => r.c.name, render: r => html`<button class="btn-link th-sort" data-action="detail" data-id="${r.c.id}"><b>${r.c.name}</b></button>${sampleBadge(r.c)}${r.c.archived ? html` <span class="badge">Archived</span>` : ''}` },
@@ -42,7 +42,7 @@ export default function circuitsView(el, ctx) {
         { key: 'platform', hideMobile: true, label: 'Platform', sort: r => r.c.platform, render: r => r.c.platform },
         { key: 'status', label: 'Status', sort: r => CIRCUIT_STATUSES.indexOf(r.c.status), render: r => statusBadge(r.c.status) },
         { key: 'start', hideMobile: true, label: 'Start', sort: r => r.c.startDate, render: r => r.c.startDate ? fmtUS(r.c.startDate) : '' },
-        { key: 'last', label: 'Last worked', sort: r => r.st.lastDate, render: r => r.st.lastDate ? fmtUS(r.st.lastDate) : '' },
+        { key: 'done', label: 'Completed', sort: r => r.c.completionDate, render: r => r.c.completionDate ? fmtUS(r.c.completionDate) : html`<span class="muted">—</span>` },
         { key: 'tracker', label: 'Tracker h', align: 'right', sort: r => r.st.tracker.trackerCH, render: r => r.st.tracker.trackerCH === null ? html`<span class="muted" title="${r.st.tracker.note}">—</span>` : html`${fmtH(r.st.tracker.trackerCH)} <span class="small muted">${r.st.tracker.kind === 'cumulative' ? 'cum.' : r.st.tracker.kind === 'daily-partial' ? 'partial' : 'daily'}</span>` },
         { key: 'findings', label: 'Findings', align: 'right', sort: r => r.c.findings, render: r => r.c.findings ?? '—' },
         { key: 'tier1', label: 'Tier 1', align: 'right', sort: r => r.c.tier1, render: r => r.c.tier1 ? html`<span class="badge red">${r.c.tier1}</span>` : (r.c.tier1 === 0 ? '0' : '—') },

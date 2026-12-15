@@ -193,49 +193,39 @@ export function deleteEntryWithUndo(store, id, after) {
 }
 
 // ---- circuit form ---------------------------------------------------------
+/**
+ * Circuit form: exactly the columns of the Circuits table.
+ * Fields not shown here (notes, inspection ID…) are kept unchanged when editing.
+ */
 export function openCircuitForm(store, c = {}, onSaved) {
   const editing = !!c.id;
   modal({
     title: editing ? `Edit circuit` : 'New circuit',
     content: html`<form novalidate>
       <div class="form-grid">
-        <label class="field span-2">Circuit name<input name="name" value="${c.name || ''}" required autofocus></label>
-        <label class="field">Circuit number<input name="number" value="${c.number || ''}" inputmode="numeric" autocomplete="off" placeholder="e.g. 0000305"><span class="hint">Stored as text – leading zeros kept</span></label>
-        <label class="field">DOP number<input name="dop" value="${c.dop || ''}" autocomplete="off"></label>
-        <label class="field">Project<input name="project" value="${c.project || ''}" list="project-list"></label>
-        <label class="field">Platform<select name="platform">${options(PLATFORMS, c.platform || store.state.settings.defaultPlatform, { placeholder: '—' })}</select></label>
-        <label class="field">Status<select name="status">${options(CIRCUIT_STATUSES, c.status || 'Not Started')}</select></label>
-        <label class="field">Start date<input type="date" name="startDate" value="${c.startDate || ''}"></label>
-        <label class="field">Completion date<input type="date" name="completionDate" value="${c.completionDate || ''}"><span class="hint">Does not move hours – hours stay on the dates worked</span></label>
-        <label class="field">Cumulative tracker hours<input name="trackerCum" inputmode="decimal" value="${c.trackerCumCH != null ? fmtH(c.trackerCumCH) : ''}" placeholder="Circuit total from platform"><span class="hint">Whole-circuit total. Never added per day.</span></label>
-        <label class="field">Cumulative value as of<input type="date" name="trackerCumAsOf" value="${c.trackerCumAsOf || ''}"></label>
-        <label class="field">If no cumulative value<select name="trackerCumStatus">${options([{ value: 'missing', label: 'Not recorded' }, { value: 'pending', label: 'Pending' }, { value: 'unavailable', label: 'No tracker hours' }], c.trackerCumStatus === 'recorded' ? 'missing' : (c.trackerCumStatus || 'missing'))}</select></label>
-        <label class="field">Inspection ID<input name="inspectionId" value="${c.inspectionId || ''}" placeholder="e.g. ECC-00000542" autocomplete="off"></label>
-        <label class="field">Images (platform progress)<input name="imagesTotal" inputmode="numeric" value="${c.imagesTotal ?? ''}" placeholder="e.g. 5210"></label>
-        <label class="field">Findings<input name="findings" inputmode="numeric" value="${c.findings ?? ''}"></label>
-        <label class="field">Tier 1 findings<input name="tier1" inputmode="numeric" value="${c.tier1 ?? ''}"></label>
-        <label class="field span-all">Notes<textarea name="notes" rows="2">${c.notes || ''}</textarea></label>
+        <label class="field span-2">Circuit<input name="name" value="${c.name || ''}" required autofocus autocomplete="off" placeholder="e.g. Beatty Road"></label>
+        <label class="field">Circuit #<input name="number" value="${c.number || ''}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="e.g. 0007404" required><span class="hint">Digits only – leading zeros kept</span></label>
+        <label class="field">DOP<input name="dop" value="${c.dop || ''}" autocomplete="off" autocapitalize="characters" placeholder="e.g. DOP0432783"><span class="hint">Optional. Typing just the digits adds “DOP”.</span></label>
+        <label class="field">Platform<select name="platform">${options(PLATFORMS, c.platform || store.state.settings.defaultPlatform)}</select></label>
+        <label class="field">Status<select name="status">${options(CIRCUIT_STATUSES, c.status || 'In Progress')}</select></label>
+        <label class="field">Start<input type="date" name="startDate" value="${c.startDate || ''}"></label>
+        <label class="field">Completed<input type="date" name="completionDate" value="${c.completionDate || ''}"><span class="hint">Hours stay on the dates worked</span></label>
+        <label class="field">Tracker h<input name="trackerCum" inputmode="decimal" value="${c.trackerCumCH != null ? fmtH(c.trackerCumCH) : ''}" autocomplete="off" placeholder="e.g. 3.60"><span class="hint">Circuit total from the platform</span></label>
+        <label class="field">Findings<input name="findings" inputmode="numeric" pattern="[0-9]*" value="${c.findings ?? ''}" autocomplete="off"></label>
+        <label class="field">Tier 1<input name="tier1" inputmode="numeric" pattern="[0-9]*" value="${c.tier1 ?? ''}" autocomplete="off"></label>
+        <label class="field">Images<input name="imagesTotal" inputmode="numeric" pattern="[0-9]*" value="${c.imagesTotal ?? ''}" autocomplete="off"></label>
       </div>
-      <datalist id="project-list">${[...new Set(store.state.circuits.map(x => x.project).filter(Boolean))].map(p => html`<option value="${p}">`)}</datalist>
       <div class="form-actions"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-primary">${icon('check')} Save circuit</button></div>
     </form>`,
     onMount: (el, close) => {
       const form = el.querySelector('form');
+      // Tidy DOP as you leave the box: digits -> DOP + digits, always upper case.
+      form.elements.dop.addEventListener('blur', () => { const v = normalizeDop(form.elements.dop.value); if (v !== null) form.elements.dop.value = v; });
       form.addEventListener('submit', ev => {
         ev.preventDefault();
-        const d = formData(form);
-        const cum = toCH(d.trackerCum);
-        const whole = v => v.trim() === '' ? null : Number(v.trim());
-        const imgs = whole(d.imagesTotal); const findings = whole(d.findings); const tier1 = whole(d.tier1);
-        const bad = [['Images', imgs], ['Findings', findings], ['Tier 1 findings', tier1]].filter(([, v]) => v !== null && !(Number.isInteger(v) && v >= 0)).map(([l]) => `${l} must be a whole number.`);
-        if (bad.length) return showErrors(form, bad);
-        const res = store.saveCircuit({
-          ...(editing ? { id: c.id } : {}),
-          name: d.name.trim(), number: d.number, dop: d.dop, project: d.project.trim(), platform: d.platform,
-          status: d.status, startDate: d.startDate, completionDate: d.completionDate, notes: d.notes,
-          trackerCumCH: cum, trackerCumStatus: cum !== null && !Number.isNaN(cum) ? 'recorded' : d.trackerCumStatus,
-          trackerCumAsOf: d.trackerCumAsOf, imagesTotal: imgs, inspectionId: d.inspectionId.trim(), findings, tier1,
-        });
+        const r = readCircuitForm(formData(form), c);
+        if (r.errors.length) return showErrors(form, r.errors);
+        const res = store.saveCircuit({ ...(editing ? { id: c.id } : {}), ...r.fields });
         if (!res.ok) return showErrors(form, res.errors);
         close();
         toast(editing ? 'Circuit updated.' : `Circuit "${res.circuit.name}" added.`);
@@ -243,6 +233,53 @@ export function openCircuitForm(store, c = {}, onSaved) {
       });
     },
   });
+}
+
+/** "0432783" or "dop0432783" -> "DOP0432783"; "" -> ""; anything else -> null (invalid). */
+export function normalizeDop(v) {
+  const s = String(v ?? '').trim().replace(/\s+/g, '').toUpperCase();
+  if (s === '' || s === '-' || s === '—') return '';
+  if (/^\d+$/.test(s)) return `DOP${s}`;
+  if (/^DOP\d+$/.test(s)) return s;
+  return null;
+}
+
+/** Validate the circuit form. Only the table's fields are accepted. */
+export function readCircuitForm(d, prev = {}) {
+  const errors = [];
+  const name = String(d.name ?? '').trim().replace(/\s+/g, ' ');
+  const number = String(d.number ?? '').trim();
+  const dop = normalizeDop(d.dop);
+  const whole = (label, v) => {
+    const t = String(v ?? '').trim();
+    if (t === '' || t === '-' || t === '—') return null;
+    if (!/^\d+$/.test(t)) { errors.push(`${label} must be a whole number (or leave it blank).`); return null; }
+    return Number(t);
+  };
+  if (!name) errors.push('Enter the circuit name.');
+  if (!number) errors.push('Enter the circuit number.');
+  else if (!/^\d+$/.test(number)) errors.push('Circuit # must be digits only, e.g. 0007404.');
+  if (dop === null) errors.push('DOP must look like DOP0432783 (or leave it blank).');
+  const tRaw = String(d.trackerCum ?? '').trim();
+  const trackerCumCH = tRaw === '' || tRaw === '-' || tRaw === '—' ? null : toCH(tRaw);
+  if (Number.isNaN(trackerCumCH) || (trackerCumCH !== null && trackerCumCH < 0)) errors.push('Tracker h must be a number of hours, e.g. 3.60 (or leave it blank).');
+  const findings = whole('Findings', d.findings);
+  const tier1 = whole('Tier 1', d.tier1);
+  const imagesTotal = whole('Images', d.imagesTotal);
+  if (!PLATFORMS.includes(d.platform)) errors.push('Choose a platform.');
+  if (!CIRCUIT_STATUSES.includes(d.status)) errors.push('Choose a status.');
+  if (d.startDate && d.completionDate && d.completionDate < d.startDate) errors.push('Completed date is before the start date.');
+  const recorded = trackerCumCH !== null && !Number.isNaN(trackerCumCH);
+  return {
+    errors,
+    fields: {
+      name, number, dop: dop ?? '', platform: d.platform, status: d.status,
+      startDate: d.startDate || '', completionDate: d.completionDate || '',
+      trackerCumCH: recorded ? trackerCumCH : null,
+      trackerCumStatus: recorded ? 'recorded' : (prev.trackerCumStatus && prev.trackerCumStatus !== 'recorded' ? prev.trackerCumStatus : 'missing'),
+      findings, tier1, imagesTotal,
+    },
+  };
 }
 
 export function weekLabel(we) { return `Week ${fmtWeek(we)}`; }

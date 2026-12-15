@@ -348,3 +348,21 @@ test('start date and days off are not flagged and lower expected hours', () => {
   // Without the settings the same weeks are flagged
   assert.deepEqual(weekSummary(['2026-11-09'].map(mk), '2026-11-13', S).missingDays.length, 4);
 });
+
+import { readCircuitForm, normalizeDop } from '../js/views/shared.js';
+test('circuit form accepts only the table fields, validated', () => {
+  const ok = readCircuitForm({ name: ' Beatty  Road ', number: '0007404', dop: '0432783', platform: 'Limitless', status: 'Completed', startDate: '2026-12-14', completionDate: '', trackerCum: '3.60', findings: '298', tier1: '', imagesTotal: '1743' });
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.fields.name, 'Beatty Road');
+  assert.equal(ok.fields.number, '0007404');
+  assert.equal(ok.fields.dop, 'DOP0432783');
+  assert.equal(ok.fields.trackerCumCH, 360);
+  assert.equal(ok.fields.trackerCumStatus, 'recorded');
+  assert.equal(ok.fields.tier1, null);
+  assert.equal(ok.fields.imagesTotal, 1743);
+  assert.deepEqual(Object.keys(ok.fields).sort(), ['completionDate', 'dop', 'findings', 'imagesTotal', 'name', 'number', 'platform', 'startDate', 'status', 'tier1', 'trackerCumCH', 'trackerCumStatus'].sort());
+  const bad = readCircuitForm({ name: '', number: '74O4', dop: 'abc', platform: 'X', status: 'Done', startDate: '2026-12-14', completionDate: '2026-12-01', trackerCum: 'lots', findings: '2.5', tier1: '-1', imagesTotal: 'x' });
+  assert.equal(bad.errors.length, 10);
+  assert.equal(normalizeDop('dop0432783'), 'DOP0432783');
+  assert.equal(normalizeDop('—'), '');
+});
