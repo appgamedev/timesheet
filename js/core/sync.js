@@ -19,12 +19,22 @@ const PULL_OVERLAP_MS = 10000; // re-read a little before the cursor; applying t
 
 export const recKey = (kind, id) => `${kind}:${id}`;
 
+/**
+ * JSON with object keys sorted at every level. The database (jsonb) returns keys
+ * in its own order, so records are always compared in this canonical form –
+ * otherwise an unchanged record looks "changed" after every round trip.
+ */
+export function stable(v) {
+  return JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x))
+    ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x);
+}
+
 /** Flatten app state into Map(key -> JSON string of data). */
 export function stateToRecords(state) {
   const m = new Map();
-  for (const [coll, kind] of COLLECTIONS) for (const r of state[coll] || []) m.set(recKey(kind, r.id), JSON.stringify(r));
-  m.set(recKey('settings', 'settings'), JSON.stringify(state.settings || {}));
-  if (state.timer) m.set(recKey('timer', 'timer'), JSON.stringify(state.timer));
+  for (const [coll, kind] of COLLECTIONS) for (const r of state[coll] || []) m.set(recKey(kind, r.id), stable(r));
+  m.set(recKey('settings', 'settings'), stable(state.settings || {}));
+  if (state.timer) m.set(recKey('timer', 'timer'), stable(state.timer));
   return m;
 }
 
@@ -55,7 +65,8 @@ export class Sync {
   constructor(store, backend, meta, saveMeta) {
     this.store = store;
     this.backend = backend;
-    this.synced = new Map(Object.entries(meta?.synced || {}));
+    // Older versions stored non-canonical JSON; normalise it so nothing is re-sent needlessly.
+    this.synced = new Map(Object.entries(meta?.synced || {}).map(([k, v]) => { try { return [k, stable(JSON.parse(v))]; } catch { return [k, v]; } }));
     this.cursor = meta?.cursor || null;
     this.saveMeta = saveMeta || (async () => {});
     this.running = null;
@@ -121,7 +132,7 @@ export class Sync {
       const k = recKey(r.kind, r.id);
       // Edited here since our last sync? Keep the local version; it is pushed next round.
       if (now.get(k) !== this.synced.get(k)) { this.again = true; continue; }
-      const json = r.deleted ? undefined : JSON.stringify(r.data);
+      const json = r.deleted ? undefined : stable(r.data);
       if (json === now.get(k)) { if (json === undefined) this.synced.delete(k); else this.synced.set(k, json); continue; }
       apply.push(r);
       if (r.deleted) this.synced.delete(k); else this.synced.set(k, json);
@@ -145,7 +156,7 @@ Sync.prototype.firstPull = async function firstPull() {
   let maxTs = null;
   for (const r of remote) {
     if (!maxTs || r.updated_at > maxTs) maxTs = r.updated_at;
-    if (!r.deleted) this.synced.set(recKey(r.kind, r.id), JSON.stringify(r.data));
+    if (!r.deleted) this.synced.set(recKey(r.kind, r.id), stable(r.data));
   }
   this.cursor = maxTs;
   await this.saveMeta({ synced: Object.fromEntries(this.synced), cursor: this.cursor });

@@ -88,3 +88,20 @@ test('a new device does not overwrite account settings with its defaults', async
   await a.sync.sync();
   assert.equal(a.st.state.settings.daysOff.length, 1);
 });
+
+// Postgres jsonb returns object keys re-ordered (shorter keys first, then alphabetical).
+const jsonbOrder = v => Array.isArray(v) ? v.map(jsonbOrder) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(k => [k, jsonbOrder(v[k])])) : v;
+test('repeated syncs settle even though the database reorders keys', async () => {
+  const rows = new Map(); let clock = Date.UTC(2026, 11, 21); let pushes = 0;
+  const backend = { async push(list) { pushes += list.length; for (const r of list) rows.set(r.kind + ':' + r.id, { ...r, data: jsonbOrder(structuredClone(r.data)), updated_at: new Date(++clock).toISOString() }); },
+    async pull(since) { return [...rows.values()].filter(r => !since || r.updated_at > since).map(r => structuredClone(r)); } };
+  const st = new Store(memoryPersistence()); const s = new Sync(st, backend, null);
+  st.saveCircuit({ name: 'Kenny', number: '0000309' });
+  let syncCommits = 0; st.subscribe(r => { if (r === 'sync') syncCommits++; });
+  await s.sync(); const p1 = pushes; const c1 = syncCommits;
+  for (let i = 0; i < 5; i++) await s.sync();
+  
+  assert.equal(pushes, p1, 'no re-uploads');
+  assert.equal(syncCommits, c1, 'no repeated redraws');
+});

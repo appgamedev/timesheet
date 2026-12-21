@@ -53,7 +53,7 @@ function parseHash() {
   return { path: path || 'dashboard', params: Object.fromEntries(new URLSearchParams(q || '')) };
 }
 
-function route() {
+function route(opts = {}) {
   const { path, params } = parseHash();
   const r = ROUTES.find(x => x.path === path) || ROUTES[0];
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
@@ -83,7 +83,7 @@ function route() {
     setHTML(el, html`<div class="banner bad">${icon('warn')}<div><b>Something went wrong showing this page.</b><br><span class="mono">${err.message}</span><br>Your saved data is not affected.</div></div>`);
   }
   closeSidebar();
-  if (!params.keepScroll) window.scrollTo(0, 0);
+  if (!params.keepScroll && !opts.keepScroll) window.scrollTo(0, 0);
 }
 
 function buildNav() {
@@ -243,7 +243,7 @@ async function startApp(user, { justSignedIn = false } = {}) {
     if (reason === 'status') return updateSaveStatus();
     updateTimerPill();
     if (reason === 'settings') { applyTheme(); if (current?.path === 'settings' || current?.path === 'dashboard') route(); }
-    if (reason === 'sync') { if (!document.body.classList.contains('modal-open') && !document.activeElement?.matches?.('input, textarea, select')) route(); return; }
+    if (reason === 'sync') { redrawAfterSync(); return; }
     if (reason !== 'load') scheduleSync();
   });
   applyTheme();
@@ -256,6 +256,19 @@ async function startApp(user, { justSignedIn = false } = {}) {
   if (sync.status === 'synced') { applyTheme(); route(); }
   await offerLegacyMerge();
 }
+
+// Changes arrived from another device: redraw the current page in place (same
+// scroll position). If a dialog is open or you're typing, wait until you're done.
+let redrawPending = false;
+function redrawAfterSync() {
+  redrawPending = true;
+  if (document.body.classList.contains('modal-open') || document.activeElement?.matches?.('input, textarea, select')) return;
+  redrawPending = false;
+  const y = window.scrollY;
+  route({ keepScroll: true });
+  window.scrollTo(0, y);
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (redrawPending) redrawAfterSync(); }, 300));
 
 let syncTimer = null;
 function scheduleSync(delay = 1500) {
